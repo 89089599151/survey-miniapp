@@ -196,6 +196,22 @@ async function transaction(db,now,...statements) {
   }
   return results.slice(2);
 }
+async function submissionStep(stage, action) {
+  try {return await action()}
+  catch(e) {
+    if(!(e instanceof Refusal)) {
+      // Only fixed codes; never log auth, SQL parameters or survey contents.
+      const m=String(e?.message??'');
+      const code=Object.entries({
+        sqlite:/SQLITE_ERROR/i,constraint:/SQLITE_CONSTRAINT|constraint failed/i,
+        d1:/D1_ERROR/i,result:/transaction|reading 'results'|reading 'changes'/i,
+        bind:/bind|parameter/i,type:/not a function|undefined/i,timeout:/timeout/i
+      }).filter(([,pattern])=>pattern.test(m)).map(([k])=>k).join(',')||'other';
+      console.error('survey_submit:'+stage+':'+code);
+    }
+    throw e;
+  }
+}
 async function submit(req,env,origin,now) {
   requireThat((!req.headers.has('origin') || req.headers.get('origin')===origin) &&
     (!req.headers.has('sec-fetch-site') || req.headers.get('sec-fetch-site')==='same-origin'),403,'origin');
@@ -209,13 +225,13 @@ async function submit(req,env,origin,now) {
   const subject=await subjectFor(env,user.id);
   const sid=body.submission_id.toLowerCase();
   // One transaction: prune, test revocation, insert once per subject, inspect the winning row.
-  const [insert,read]=await transaction(db,now,
+  const [insert,read]=await submissionStep('db',()=>transaction(db,now,
     stmt(db,'INSERT INTO responses (subject,submission_id,created_at,payload) '+
       'SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM revocations WHERE subject=? AND revoked_at>=?) '+
       'ON CONFLICT(subject) DO NOTHING',subject,sid,now,payload,subject,user.date),
     stmt(db,'SELECT submission_id,payload FROM responses WHERE subject=? AND created_at>? '+
       'AND NOT EXISTS (SELECT 1 FROM revocations WHERE subject=? AND revoked_at>=?)',
-      subject,now-LIFE,subject,user.date));
+      subject,now-LIFE,subject,user.date)));
   const existing=read.results[0];
   requireThat(existing,401,'invalid_session');
   requireThat(existing.submission_id===sid && existing.payload===payload,409,'already_submitted');
@@ -371,7 +387,7 @@ async function route(req,env) {
   requireThat(configured(env),503,'unavailable');
   const origin=publicOrigin(env,url.origin);
   requireThat(url.origin===origin,403,'origin');
-  return path==='/api/submit'?submit(req,env,origin,epoch()):webhook(req,env,origin,epoch());
+  return path==='/api/submit'?submissionStep('request',()=>submit(req,env,origin,epoch())):webhook(req,env,origin,epoch());
 }
 
 export default {
