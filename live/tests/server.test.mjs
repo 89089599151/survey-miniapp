@@ -548,3 +548,19 @@ test('both live modes use the approved cover, compact progress and real submissi
     assert.equal(html.includes('telegram-web-app.js'),path==='/');
   }
 });
+
+test('Telegram question footer override is never emitted to the browser survey',async ()=>{
+  for(const path of ['/','/index.html','/web','/web/']) {
+    const html=await (await worker.fetch(new Request(url+path),{})).text();
+    const style=html.match(/<style id="telegram-question-footer">([\s\S]+?)<\/style>/)?.[1];
+    if(path.startsWith('/web')) {
+      assert.equal(style,undefined);
+      continue;
+    }
+    assert.ok(style);
+    assert.match(style,/main\[data-screen\]>footer>\.actions\{/);
+    assert.match(style,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+    assert.match(style,/text-align:center/);
+    assert.match(style,/button:only-child/);
+  }
+});

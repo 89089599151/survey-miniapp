@@ -519,7 +519,7 @@ async function route(req,env,ctx) {
   const isHealth=path==='/api/health';
   if(isPage || isConfig || isHealth) {
     if(!['GET','HEAD'].includes(req.method)) return reply(405,'method_not_allowed');
-    if(isPage) return new Response(req.method==='HEAD'?null:path.startsWith('/web')?PAGE.replace(/<script[^>]+telegram-web-app\.js[^>]*><\/script>/i,''):PAGE,{
+    if(isPage) return new Response(req.method==='HEAD'?null:path.startsWith('/web')?PAGE.replace(/<script[^>]+telegram-web-app\.js[^>]*><\/script>/i,'').replace(/<style id="telegram-question-footer">[\s\S]*?<\/style>/i,''):PAGE,{
       headers:{...headers,'Content-Type':'text/html; charset=utf-8',
         'Permissions-Policy':'camera=(), microphone=(), geolocation=()'}});
     if(isConfig) return new Response(req.method==='HEAD'?null:JSON.stringify(publicConfig(env)),
