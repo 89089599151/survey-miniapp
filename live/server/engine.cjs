@@ -1,5 +1,8 @@
 class Survey {
-  constructor(spec){this.spec=spec;this.rules=spec.rules;this.reset()}
+  constructor(spec,version=spec.version){
+    if(!['3.0','3.1'].includes(version))throw Error('Unknown survey version');
+    this.spec=spec;this.rules=spec.rules;this.version=version;this.reset()
+  }
   reset(){this.items={};this.order=[];this.index=-1;this.focus=null;this.mode=null;this.id='intro'}
   start(){if(this.id!=='intro')throw Error('Already started');this.index=0;this.order=['episodes'];this.id='episodes'}
   value(key){return this.items[key]?.value??null}
@@ -69,14 +72,17 @@ class Survey {
     }
     const facts=this.facts;
     const pos=this.rules.findIndex(r=>r.id===this.id);
-    const next=this.rules.slice(pos+1).find(r=>r.if.every(k=>facts[k]))?.id||'done';
+    // Keep legacy question slots for a stable export, but let each version visit
+    // only its own screens; an invisible answer is not_asked, not skipped.
+    const eligible=r=>this.version==='3.0'||(r.id!=='paymentReason'&&(r.id!=='age'||this.value('episodes')?.[0]!=='none'));
+    const next=this.rules.slice(pos+1).find(r=>eligible(r)&&r.if.every(k=>facts[k]))?.id||'done';
     this.order[++this.index]=next;this.id=next;
   }
   snapshot(){
     const missing={status:'not_asked',value:null,note:null};
     const answers=Object.fromEntries(this.rules.map(({id})=>[id,this.items[id]??missing]));
     const action_family=this.branch.actions?.find(([k])=>k===this.value('action'))?.[2]??(this.value('action')==='dk'?'dk':null);
-    return JSON.parse(JSON.stringify({version:'3.0',focus_id:this.focus,focus_method:this.mode,action_family,answers}));
+    return JSON.parse(JSON.stringify({version:this.version,focus_id:this.focus,focus_method:this.mode,action_family,answers}));
   }
 }
 if(typeof module!=='undefined')module.exports=Survey;

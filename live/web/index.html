@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#f8f7f1">
+<meta name="theme-color" content="#f6f4ed">
 <title>Как это было? · Опросничек</title>
 <link rel="icon" href="data:,">
 <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
@@ -85,6 +85,381 @@ dd{font-weight:700;margin:3px 0 0}
 #lead .consent-option{margin-top:16px;border:1px solid var(--rule);padding:12px;border-radius:12px;font-weight:700}
 .draft-note{font-size:14px;font-weight:400;color:var(--quiet);padding-left:12px;border-left:2px solid var(--rule)}
 @media(max-height:710px){#lead .privacy:not([open]){margin:0}}
+
+/* All parts of the gift are vectors in this page. The card never depends on a separate request. */
+#lead.send-page{margin-inline:auto;width:100%}
+.gift{margin:18px auto 16px;padding:0 12px 15px;text-align:center;isolation:isolate;border-radius:26px;background:#e6eeff;overflow:hidden}
+.gift-stage{position:relative;width:min(100%,356px,47vh);width:min(100%,356px,47svh);aspect-ratio:1;margin:auto;display:grid;place-items:center}
+.gift-stage:before{content:'';position:absolute;inset:10%;border-radius:50%;background:#d7e5ff;transform:scale(.94);transition:transform .65s ease}
+.gift-case,.gift-prize,.gift-air{position:absolute;display:block}
+.gift-case{z-index:2;bottom:2%;width:84%;height:auto;overflow:visible;transform-origin:50% 91%;transform:translateY(-46%) rotate(-4deg);transition:transform .69s cubic-bezier(.27,.1,.15,1)}
+.case-lid{transform-box:view-box;transform-origin:120px 67px;transition:transform .56s .1s cubic-bezier(.2,.72,.24,1)}
+.gift-prize{z-index:1;top:6.25%;width:69%;aspect-ratio:1;overflow:hidden;border-radius:7%;box-shadow:0 2px 3px #16276815,0 11px 20px -7px #1c386949;transform:rotate(-3deg)}
+.gift-prize svg{display:block;width:100%;height:auto}
+.gift-prize:focus{outline:none}
+.gift-air{z-index:3;inset:0;width:100%;height:100%;pointer-events:none;opacity:0}
+.gift-open .gift-case{transform:translateY(0) scale(.67)}
+.gift-open .case-lid{transform:perspective(240px) rotateX(-122deg)}
+.gift-open .gift-stage:before{transform:scale(1.11)}
+.gift-open .gift-prize{animation:prize-rise .9s .21s cubic-bezier(.2,.71,.3,1) both}
+.gift-open .gift-air{animation:prize-air .86s .35s ease-out both}
+@keyframes prize-rise{
+  0%{opacity:0;transform:translateY(66%) rotate(9deg) scale(.25)}
+  15%{opacity:1}68%{transform:translateY(-3%) rotate(-7deg) scale(1.02)}
+  100%{opacity:1;transform:rotate(-3deg)}
+}
+@keyframes prize-air{
+  0%{opacity:0;transform:translateY(21%) scale(.44)}
+  34%{opacity:1}100%{opacity:0;transform:translateY(-4%) scale(1.15)}
+}
+#lead .gift .primary{display:flex;margin:-5px auto 0;position:relative;width:min(100%,300px)}
+#lead p.gift-message{font-size:18px;font-weight:700;letter-spacing:-.02em;color:#233b89;line-height:1.28;margin:0;padding:13px 0}
+#lead.gift-preview h1{text-align:center;font-size:clamp(29px,7vw,39px)}
+#lead.gift-preview{max-width:400px}
+@media (prefers-reduced-motion:reduce){
+  .gift-stage:before,.gift-case,.case-lid{transition:none}
+  .gift-open .gift-prize,.gift-open .gift-air{animation:none}
+}
+/* Опросничек: бумажная редакционная вёрстка, без отдельной карточки. */
+:root{
+ --paper:#f6f4ed;--ink:#212633;--quiet:#505969;--blue:#233cb8;
+ --rule:#d8d6cd;--tint:#e7ebfa;--pad:clamp(16px,5vw,32px);
+ --focus:#854620;--corner:9px;--footer-clearance:82px;
+}
+html{scroll-padding-bottom:var(--footer-clearance)}
+body{font-size:16px;line-height:1.55;overflow-wrap:break-word}
+main{
+ width:min(100%,calc(588px + 2 * var(--pad)));
+ margin-inline:auto;padding:env(safe-area-inset-top) var(--pad) 0;
+}
+main>header{
+ margin:0;padding:0;min-height:62px;gap:12px;
+ border-bottom:1px solid var(--rule)
+}
+header .wordmark{
+ position:relative;color:var(--blue);font-size:17px;font-weight:700;letter-spacing:-.032em
+}
+header button{min-width:44px}
+header #back{color:var(--blue);font-size:15px}
+header #exit{font-size:14px;color:var(--quiet)}
+h1,h2{
+ letter-spacing:-.035em;line-height:1.15;text-wrap:pretty;overflow-wrap:break-word
+}
+h1{font-size:clamp(26px,4.35vw,37px)}
+h2{font-size:clamp(23px,3.8vw,28px)}
+:where(button,.bot-link,summary,input,textarea):focus-visible{
+ outline-color:var(--focus);outline-offset:3px
+}
+.primary{
+ min-height:50px;border-radius:var(--corner);font-size:16px;line-height:1.28;
+ padding:12px 19px;letter-spacing:0
+}
+.primary:disabled{background:#e5e3db;color:#565c6a}
+button:active:not(:disabled){transform:none}
+#lead,#lead.send-page{
+ width:100%;max-width:none;margin:0;padding:clamp(30px,7vw,72px) 0 34px
+}
+#lead h1{
+ font-size:clamp(33px,6.6vw,47px);letter-spacing:-.045em;line-height:1.10
+}
+#lead p{margin:12px 0;font-size:17px;line-height:1.5}
+#lead p.muted{font-size:14px;line-height:1.55;color:var(--quiet)}
+#lead p.intro-subhead{font-size:clamp(17px,2.4vw,19px);line-height:1.48;margin:14px 0 16px}
+#lead p.gift-note{font-size:14px;color:var(--blue);margin:14px 0 4px;font-weight:700}
+.landing .intro-art{min-width:0}
+.landing .scribble{width:114px;margin:0 0 15px}
+.landing .full,#lead.landing button.full{margin-top:4px;min-height:44px;font-size:14px}
+#lead.landing .primary{margin-top:17px}
+#lead.landing .privacy{margin-top:14px}
+#lead .privacy p{line-height:1.58}
+#lead .privacy .muted{margin:10px 0}
+#lead .privacy:has(summary:focus-visible){outline-offset:3px}
+#lead .privacy:not([open]){margin-bottom:0}
+.survey-progress{
+ display:flex;align-items:center;gap:18px;
+ margin:14px 0 clamp(20px,4vw,28px)
+}
+.survey-progress .progress-label{
+ color:var(--quiet);font-size:12px;line-height:1.35;white-space:nowrap;margin:0;
+ font-variant-numeric:tabular-nums
+}
+.survey-progress .step{
+ flex:1;margin:0;gap:5px;height:4px;align-items:center;
+}
+.survey-progress .step span{height:3px;border-radius:1px}
+.question-head .context{
+ font-size:13px;font-weight:700;line-height:1.4;margin:0 0 7px;
+ color:var(--blue);text-wrap:pretty
+}
+.question-head .hint{
+ max-width:52ch;margin:10px 0 0;font-size:15px;line-height:1.48;
+}
+.question-head .prompt-count{
+ height:20px;margin:4px 0 0;color:var(--quiet);font-size:13px;
+ font-variant-numeric:tabular-nums;line-height:20px
+}
+.options{margin-top:17px}
+.options label{
+ gap:12px;min-height:51px;padding:11px 9px;
+ font-size:clamp(15px,2.2vw,17px);line-height:1.38;
+}
+.options label>span{min-width:0}
+.options label.checked{
+ box-shadow:none;border-radius:7px;border-color:transparent;color:var(--blue);
+ background:var(--tint)
+}
+.options label.checked + label{border-top-color:var(--rule)}
+.options input{
+ flex:0 0 20px;width:20px;height:20px;border-color:#747b88;
+}
+.options input[type=checkbox]{border-radius:5px}
+.options input:checked{border-color:var(--blue)}
+.options input[type=checkbox]:checked:after{width:5px;height:9px;margin:1px 5px}
+.options label:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:-2px;border-radius:7px}
+.options input:focus-visible{outline:none}
+main[data-screen='episodes'] .options label:not(:has(input:is([value='dk'],[value='none']))) + label:has(input:is([value='dk'],[value='none'])){
+ margin-top:12px
+}
+.options:has(.option-details) .option-details{
+ margin:0;padding:4px 8px 11px 41px;border-bottom:1px solid var(--rule)
+}
+.option-details small,#notePrompt{line-height:1.45;margin:2px 0 7px;font-size:14px}
+textarea{
+ border-radius:var(--corner);border-color:#777c88;background:#fcfbf7;
+ min-height:82px;padding:10px 12px;font-size:16px;line-height:1.45;
+ scroll-margin-bottom:var(--footer-clearance)
+}
+#count{font-variant-numeric:tabular-nums;margin:4px 0 0}
+.question-status:not(:empty){
+ font-size:14px;line-height:1.4;margin:10px 0;color:var(--quiet)
+}
+.question-status.warning{color:#8a3219;font-weight:700}
+.space{height:20px}
+footer{
+ margin-top:auto;padding-top:8px;
+ padding-bottom:max(9px,env(safe-area-inset-bottom));
+}
+footer .actions{gap:12px}
+#skip{
+ padding-inline:4px;font-size:14px;min-height:44px;min-width:84px;line-height:1.3
+}
+#next{max-width:62%}
+main[data-screen='done'] #lead.send-page{
+ padding-top:clamp(28px,6vw,56px)
+}
+#lead.send-page:not(.gift-preview) h1{
+ font-size:clamp(33px,6vw,43px);line-height:1.11;
+}
+details.review{margin:20px 0 16px;border-block:1px solid var(--rule)}
+:where(.review,.privacy,.option-details)>summary{
+ position:relative;display:flex;align-items:center;
+ min-height:44px;padding:10px 28px 10px 0;list-style:none;
+ line-height:1.35;
+}
+:where(.review,.privacy,.option-details)>summary::-webkit-details-marker{display:none}
+:where(.review,.privacy,.option-details)>summary::after{
+ content:'';position:absolute;right:5px;top:50%;
+ width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;
+ transform:translateY(-65%) rotate(45deg);
+}
+:where(.review,.privacy,.option-details)[open]>summary::after{transform:translateY(-33%) rotate(225deg)}
+.review summary{color:var(--ink);font-size:16px}
+.review dl{padding-bottom:16px}
+.review dt{font-size:14px;line-height:1.46;margin-top:12px}
+.review dd{font-size:16px;line-height:1.45;margin:3px 0 0}
+.review .draft-note{margin-top:8px}
+.review .draft-note label{
+ display:block;min-height:0;border:0;padding:0 0 6px;color:var(--quiet);font-size:14px
+}
+#lead.send-page .privacy{margin:5px 0 10px}
+#lead.send-page .gift{max-width:440px}
+#lead.gift-preview{max-width:420px;margin-inline:auto}
+dialog{border:1px solid var(--rule);border-radius:12px}
+@media(min-width:650px){
+ main{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:18px}
+ main>header{min-height:61px}
+ #lead.landing{
+  display:grid;grid-template-columns:minmax(0,1fr) 152px;grid-template-areas:'copy art';
+  gap:20px;align-items:start;padding-top:clamp(52px,8vh,85px)
+ }
+ .landing .intro-copy{grid-area:copy;min-width:0}
+ .landing .intro-art{grid-area:art;margin-top:7px}
+ .landing .scribble{margin:0;width:152px}
+ #lead.landing .primary{max-width:324px}
+ #lead.landing .full{display:flex;width:auto;padding-inline:0;margin-inline:0;text-align:left}
+ #lead.send-page>.primary{max-width:310px}
+ footer{margin-top:0}
+ .options label{padding-block:12px}
+}
+@media(max-height:500px){
+ :root{--footer-clearance:72px}
+ main>header{min-height:45px}
+ #lead,#lead.send-page{padding-top:20px}
+ .landing .scribble{width:88px;margin-bottom:8px}
+ .survey-progress{margin-block:9px 14px}
+ .options{margin-top:11px}
+ .space{height:12px}
+ footer{padding-top:5px;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+ footer .primary{min-height:46px}
+ #skip{font-size:13px}
+}
+@media(hover:hover){
+ label:hover:not(.checked){background:#eeece3}
+ button.primary:hover:not(:disabled){background:#182c98}
+ :where(.review,.privacy,.option-details)>summary:hover{color:#182c98}
+}
+@media(forced-colors:active){
+ .options label.checked{outline:2px solid Highlight}
+ .options input:focus-visible{outline:2px solid Highlight}
+}
+header .wordmark{display:inline-flex;align-items:center;gap:7px}
+.brand-mark{width:7px;height:7px;border-radius:48% 55% 43% 46%;background:currentColor;display:inline-block}
+.gift-note{display:flex;align-items:baseline;gap:6px}
+.gift-note-icon{font-size:.92em;line-height:1}
+
+
+/* The original single-column introduction: mascot above the survey. */
+#lead.landing {
+  display:block;width:min(100%,470px);max-width:470px;margin-inline:auto;
+  padding:clamp(21px,5vh,48px) 0 30px
+}
+#lead.landing .intro-art {margin:0 auto 13px}
+#lead.landing .scribble {
+  width:clamp(122px,22vw,182px);height:auto;margin:0 auto
+}
+#lead.landing .intro-copy {min-width:0}
+#lead.landing .primary {width:100%;max-width:none}
+#lead.landing button.full {width:100%;justify-content:center;text-align:center}
+@media (max-height:620px) {
+  #lead.landing {padding-top:18px}
+  #lead.landing .intro-art {margin-bottom:9px}
+  #lead.landing .scribble {width:clamp(116px,21vw,148px)}
+  #lead.landing h1 {font-size:clamp(32px,6.6vw,42px)}
+  #lead.landing .intro-subhead {margin:11px 0 10px}
+  #lead.landing p.muted {margin:9px 0}
+  #lead.landing .gift-note {margin:10px 0 2px}
+  #lead.landing .primary {margin-top:12px}
+}
+/* One shared axis for the end screen, with a stable-sized reveal. */
+#lead.send-page.reward {
+  width:min(100%,420px);max-width:420px;margin-inline:auto;
+  padding:clamp(28px,6vh,48px) 0 30px;text-align:center
+}
+#lead.reward h1 {
+  margin:0;font-size:clamp(32px,5.7vw,42px);line-height:1.13
+}
+#lead.reward #submitMessage {
+  margin:9px auto 0;color:var(--quiet);font-size:15px;line-height:1.5
+}
+#lead.send-page.reward .gift {
+  margin:11px 0 0;padding:0;max-width:none;border:0;border-radius:0;
+  background:transparent;overflow:visible
+}
+#lead.reward .gift-stage {
+  width:min(100%,250px);aspect-ratio:1;isolation:isolate
+}
+#lead.reward .gift-stage:before {
+  inset:10%;background:#e8ebfa;transform:scale(.94)
+}
+#lead.reward .gift-open .gift-stage:before {transform:scale(1.06)}
+#lead.reward .gift:not(.gift-open) .gift-case {
+  bottom:2%;transform:translateY(-42%) rotate(-4deg)
+}
+#lead.reward .gift-prize {width:73%;top:5%}
+#lead.reward .reward-controls {
+  min-height:50px;display:grid;place-items:center
+}
+#lead.reward .reward-controls>.primary {
+  width:min(100%,248px);min-height:50px;margin:0
+}
+#lead.reward .reward-controls>.gift-message {
+  margin:0;padding:7px 0;font-size:17px
+}
+#lead.reward :where(button, .gift-prize):focus-visible {
+  outline:2px solid var(--focus);outline-offset:3px
+}
+@media (max-width:480px) {
+  #lead.send-page.reward {padding-top:27px}
+  #lead.reward .gift-stage {width:min(100%,232px)}
+}
+@media (max-height:460px) {
+  #lead.send-page.reward {padding-top:18px}
+  #lead.reward .gift-stage {width:min(100%,209px)}
+}
+
+/* Only the welcome copy shares the mascot and button axis. */
+#lead.landing .intro-copy {text-align:center}
+#lead.landing .intro-copy>p {text-wrap:pretty}
+#lead.landing .gift-note {justify-content:center}
+#lead.landing .privacy {text-align:left}
+
+/* An editorial cover, isolated from the question and reward screens. */
+#lead.landing.cover-sheet{
+  display:block;width:min(100%,520px);max-width:520px;
+  margin:0 auto;padding:clamp(27px,9vh,83px) 0 32px
+}
+#lead.cover-sheet p.cover-signature{
+  margin:0 auto;color:var(--blue);font-size:14px;line-height:1.28;
+  font-weight:700;letter-spacing:.13em;text-transform:uppercase;text-align:center
+}
+#lead.cover-sheet .intro-art{margin:clamp(17px,3.8vh,32px) auto 15px}
+#lead.cover-sheet .scribble{width:clamp(137px,34vw,202px);margin:0 auto}
+#lead.cover-sheet h1{
+  color:#000;font-size:clamp(41px,8.5vw,65px);line-height:1.03;
+  letter-spacing:-.043em;word-spacing:.02em;margin:0
+}
+#lead.cover-sheet p.intro-subhead{
+  color:var(--ink);font-size:clamp(16px,2.4vw,19px);line-height:1.48;
+  max-width:365px;margin:17px auto 0;text-wrap:pretty
+}
+#lead.cover-sheet .intro-copy>p.muted{
+  max-width:338px;margin:9px auto 0;font-size:14px;line-height:1.50
+}
+#lead.cover-sheet p.gift-note{
+  margin:15px auto 0;font-size:13px;font-weight:700;line-height:1.42;
+  color:var(--blue)
+}
+#lead.cover-sheet .intro-actions{
+  width:min(100%,340px);margin:18px auto 0
+}
+#lead.cover-sheet .intro-actions>.primary{
+  width:100%;margin:0;min-height:53px
+}
+#lead.cover-sheet .intro-actions>.full{
+  width:auto;margin:2px auto 0;min-height:44px;padding-inline:12px;
+  color:var(--quiet);font-size:14px;font-weight:400;text-decoration-thickness:1px
+}
+#lead.cover-sheet .cover-foot{
+  max-width:355px;margin:7px auto 0
+}
+#lead.cover-sheet p.cover-disclaimer{
+  margin:0;color:var(--quiet);font-size:13px;line-height:1.43
+}
+#lead.cover-sheet .cover-foot .privacy{margin:0}
+#lead.cover-sheet .cover-foot .privacy>summary{
+  display:flex;justify-content:center;min-height:44px;
+  gap:7px;padding:8px 0;font-size:13px;font-weight:700
+}
+#lead.cover-sheet .cover-foot .privacy>summary:after{
+  position:static;transform:rotate(45deg);width:5px;height:5px;margin-top:-3px
+}
+#lead.cover-sheet .cover-foot .privacy[open]>summary:after{
+  transform:rotate(225deg);margin-top:3px
+}
+#lead.cover-sheet .cover-foot .privacy[open]>p{
+  text-align:left;margin:6px 0 11px
+}
+@media (max-height:620px){
+  #lead.landing.cover-sheet{padding-top:22px}
+  #lead.cover-sheet .intro-art{margin:15px auto 11px}
+  #lead.cover-sheet .scribble{width:clamp(118px,28vw,142px)}
+  #lead.cover-sheet h1{font-size:clamp(38px,7vw,47px)}
+  #lead.cover-sheet p.intro-subhead{margin-top:12px}
+  #lead.cover-sheet .intro-copy>p.muted{margin-top:6px}
+  #lead.cover-sheet p.gift-note{margin-top:10px}
+  #lead.cover-sheet .intro-actions{margin-top:13px}
+  #lead.cover-sheet .cover-foot{margin-top:3px}
+}
 </style>
 </head>
 <body>
@@ -93,6 +468,74 @@ dd{font-weight:700;margin:3px 0 0}
 <h2 id="quitTitle">Выйти из опроса?</h2>
 <p id="quitText">Все ответы в этой вкладке исчезнут. Восстановить их не получится.</p>
 <div class="actions"><button id="cancelExit" autofocus>Остаться</button><button id="confirmExit" class="primary">Выйти</button></div></dialog>
+<template id="giftCard"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 320 320" aria-hidden="true" focusable="false">
+<path fill="#fff7e6" d="M0 0h320v320H0z"/>
+<rect x="10" y="10" width="300" height="300" rx="17" fill="#c5e1fc"/>
+<path fill="#fff7e6" d="M10 89c13-12 21-15 33-14 3-14 16-22 28-17 13 4 14 12 16 19 9-5 24-1 27 9L10 104zm300 32c-11-3-15-6-21-19-4-10-20-10-26-3-7-21-34-24-44-9-5 7-5 11-8 17-11-3-17 0-22 8z"/>
+<path fill="#a8c6fa" d="M10 174q58-31 125-14 70 17 111-3t64-16v110H10z"/>
+<path fill="#81ae91" d="M10 237q63-13 139-22 85-13 161-39v117q0 17-17 17H27q-17 0-17-17z"/>
+<path fill="#bedc8d" d="M10 191q49-7 138 33t162 26v43q0 17-17 17H27q-17 0-17-17z"/>
+<g fill="#fff7e6"><path d="M229 28q2 18 18 20-16 2-18 20-2-18-18-20 16-2 18-20M58 124q1 10 10 11-9 2-10 12-1-10-10-12 9-1 10-11m229-49q1 8 8 9-7 1-8 8-1-7-8-8 7-1 8-9M86 25q1 8 8 9-7 1-8 8-1-7-8-8 7-1 8-9"/></g>
+<g fill="none" stroke="#1b3646" stroke-width="2.8" stroke-linecap="round"><path d="M259 46q7 0 10 5 1-7 8-9M35 42q5 1 7 5 4-6 10-6"/></g>
+<ellipse cx="153" cy="252" rx="87" ry="9" fill="#7fae80"/>
+<g stroke="#192e45" stroke-linecap="round" stroke-linejoin="round"><path d="M123 200q3 19-9 37c-18-4-29 12-18 14l27-1q8-11 13-27m29-16q2 23 14 42h31c10-4 0-16-19-13l-6-24" fill="#fff8e6" stroke-width="5"/>
+<path fill="#2c57d9" stroke-width="5" d="M58 150C60 82 114 51 174 60c40 5 60 41 52 89-9 61-59 83-110 74-43-5-61-32-58-73Z"/>
+<path fill="#1e3ba4" d="M63 164c8 35 44 43 72 42 13-1 22-4 26-9l2 19c-48 18-94-1-100-52Z" stroke="none"/>
+<g fill="none" stroke="#fff7e6" stroke-width="3.5"><path d="M80 106q12-23 45-31m-32 19q17-19 48-23"/></g>
+<path d="M200 135q27 8 42 39" stroke-width="6" fill="none"/>
+<g transform="rotate(-13 135 118)" stroke="none"><ellipse cx="118" cy="113" rx="11" ry="15" fill="#fff8ea"/><ellipse cx="153" cy="113" rx="11" ry="15" fill="#fff8ea"/><ellipse cx="122" cy="117" rx="5.6" ry="8" fill="#192e45"/><ellipse cx="157" cy="117" rx="5.6" ry="8" fill="#192e45"/><path d="M121 135q10 11 22 0" fill="none" stroke="#fff8ea" stroke-width="4"/><path d="M96 127l6-3" stroke="#f8a88d" stroke-width="6"/></g>
+<path d="m203 124 17-16 5 23 23-5-7 23 24 6-16 17 17 15-23 6 8 22-24-3-3 23-18-14-14 19-9-22-22 9 2-24-24-3 15-19-20-14 23-10-5-14 20-4 3-24 17 14z" fill="#ff9850" stroke-width="3.5"/>
+<circle cx="203" cy="172" r="44" fill="#ffd367" stroke="none"/>
+<g stroke="#462f2c" fill="none" stroke-width="3.7"><path d="M176 163q4 9 13 1m16-3q7 9 13-1m-28 15q7 8 14-1"/></g>
+<path d="m172 175 6-1m40-4 6-1" stroke="#ff9562" stroke-width="7"/>
+<path d="M92 159q12 40 77 30c12-10 24-5 22 4-2 14-80 32-103-22" fill="#2c57d9" stroke-width="4.6"/>
+<path d="M233 182c16-8 28 1 17 12-9 8-23 5-24-1-1-4 1-8 7-11Z" fill="#2c57d9" stroke-width="4.5"/>
+</g>
+<g stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#346456" stroke-width="3"><path d="M42 252q8-17-1-39m-9 24 12 6 11-12m223 68q-7-24 5-49m-7 28 14-11m-14 20-14-11M75 310q0-17-9-28m8 18 11-10"/></g>
+<g fill="#fff7e6"><path d="M38 211c-21-6-2-21 2-8 3-14 20-7 9 4 16 0 10 16-1 9 1 12-13 12-12 2-12 6-15-10 2-7m241 39c-23-8-5-23 2-10 2-18 22-9 10 4 16-1 12 17-2 10 5 16-14 17-12 3-11 6-18-10 2-7"/></g>
+<g fill="#fcb545"><circle cx="42" cy="211" r="5"/><circle cx="283" cy="249" r="6"/></g>
+<path d="M66 286q-13-2-14-13l9 1 2-7 7 6 6-4q2 13-10 17" fill="#f87358"/>
+<path stroke="#55815d" stroke-width="2.5" d="m203 285 2 5m8-11-2 7m-91-22 2 5m7-7-1 4M19 266l3 4m5-4-1 5m219-44-2 5m8-9-1 6"/>
+<path stroke="#fff7e6" stroke-width="3.5" d="m135 290 2 1m-34-10 2-2m132-11 4-2m-69 7 1 2m121-64 4-2"/>
+</g></svg></template>
+<template id="giftCase">
+<svg class="gift-case" viewBox="0 0 240 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <ellipse cx="120" cy="130" rx="96" ry="7" fill="#b9ceee"/>
+  <g stroke="#192e45" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">
+    <g class="case-lid">
+      <path d="M92 32v-8q0-12 12-12h32q12 0 12 12v8h-10v-7q0-4-4-4h-28q-4 0-4 4v7Z" fill="#ffb355"/>
+      <rect x="85" y="26" width="21" height="9" rx="3" fill="#ffd675"/><rect x="134" y="26" width="21" height="9" rx="3" fill="#ffd675"/>
+      <path d="M19 67V49q0-18 17-18h168q17 0 17 18v18Z" fill="#456fee"/>
+      <path d="M26 50q0-12 13-12h162" fill="none" stroke="#90b9ff" stroke-width="3"/>
+      <path d="M53 31h16v36H53zm118 0h16v36h-16Z" fill="#fff0c8" stroke-width="2.5"/>
+      <path d="M19 53h9q12 0 12-12V31h-5q-16 0-16 18Zm202 0h-9q-12 0-12-12V31h5q16 0 16 18Z" fill="#264bab" stroke-width="2.5"/>
+    </g>
+    <g class="case-front">
+      <path d="M19 67h202v39q0 18-17 18H36q-17 0-17-18Z" fill="#2c57d9"/>
+      <path d="M24 96q3 19 18 19h158q11 0 16-10v4q0 11-13 11H39q-15 0-15-16Z" fill="#2344ad" stroke="none"/>
+      <path d="M53 67h16v57H53zm118 0h16v57h-16Z" fill="#fff0c8" stroke-width="2.5"/>
+      <path d="M19 101h9q12 0 12 12v11h-5q-16 0-16-18Zm202 0h-9q-12 0-12 12v11h5q16 0 16-18Z" fill="#264bab" stroke-width="2.5"/>
+      <rect x="49" y="61" width="24" height="18" rx="4" fill="#ffbe56" stroke-width="2.5"/>
+      <rect x="167" y="61" width="24" height="18" rx="4" fill="#ffbe56" stroke-width="2.5"/>
+      <path d="M57 70h8m110 0h8M119 67h2" stroke-width="3"/>
+      <g transform="rotate(-12 101 94)" stroke-width="2.1">
+        <rect x="79" y="78" width="44" height="30" rx="5" fill="#fff8e6"/>
+        <path d="M83 101l10-12 7 6 6-4 13 13H83Z" fill="#81ae91" stroke="none"/>
+        <circle cx="110" cy="86" r="4.3" fill="#ffa052" stroke="none"/>
+      </g>
+      <g transform="rotate(13 146 99)">
+        <path d="M146 114C119 99 134 81 146 92c12-11 27 7 0 22Z" fill="#ff8563" stroke="#fff9e6" stroke-width="3.4"/>
+      </g>
+    </g>
+  </g>
+</svg>
+<svg class="gift-air" viewBox="0 0 320 320" aria-hidden="true" focusable="false" fill="none" stroke-width="6" stroke-linecap="round">
+  <path d="M20 124l-5-7m280 49 8-7M38 61l7-1" stroke="#2858d8"/>
+  <path d="M31 181q8-11-3-15m257-87q12-1 6-12M65 24l-4-9" stroke="#fc865d"/>
+  <path d="M30 214l-7 6M299 128l7-4M252 26l5-8" stroke="#f8b840"/>
+</svg>
+</template>
 <template id="doodle">
 <svg class="scribble" viewBox="0 0 226 148" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <g stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
@@ -335,8 +778,8 @@ dd{font-weight:700;margin:3px 0 0}
     },
     "intro": {
       "q": "Как это было?",
-      "lead": "Вспомни, что в последнее время далось не сразу. Дальше разберём один случай: что удалось попробовать и чем всё закончилось.",
-      "hint": "Участие добровольное, для людей от 18 лет. Мы используем ответы, чтобы понять, что людям трудно в обычной жизни. Ничего не запишется, пока не нажмёшь «Отправить ответы».",
+      "lead": "Вспомни недавнюю ситуацию, в которой всё оказалось сложнее, чем хотелось. Разберём один случай.",
+      "hint": "Ответы помогут понять, что упростить в цифровой жизни. Участие добровольное, 18+.",
       "start": "Мне 18 или больше. Начать",
       "decline": "Не участвовать"
     }
@@ -3017,7 +3460,10 @@ dd{font-weight:700;margin:3px 0 0}
 'use strict';
 (()=>{
 class Survey {
-  constructor(spec){this.spec=spec;this.rules=spec.rules;this.reset()}
+  constructor(spec,version=spec.version){
+    if(!['3.0','3.1'].includes(version))throw Error('Unknown survey version');
+    this.spec=spec;this.rules=spec.rules;this.version=version;this.reset()
+  }
   reset(){this.items={};this.order=[];this.index=-1;this.focus=null;this.mode=null;this.id='intro'}
   start(){if(this.id!=='intro')throw Error('Already started');this.index=0;this.order=['episodes'];this.id='episodes'}
   value(key){return this.items[key]?.value??null}
@@ -3087,23 +3533,28 @@ class Survey {
     }
     const facts=this.facts;
     const pos=this.rules.findIndex(r=>r.id===this.id);
-    const next=this.rules.slice(pos+1).find(r=>r.if.every(k=>facts[k]))?.id||'done';
+    // Keep legacy question slots for a stable export, but let each version visit
+    // only its own screens; an invisible answer is not_asked, not skipped.
+    const eligible=r=>this.version==='3.0'||(r.id!=='paymentReason'&&(r.id!=='age'||this.value('episodes')?.[0]!=='none'));
+    const next=this.rules.slice(pos+1).find(r=>eligible(r)&&r.if.every(k=>facts[k]))?.id||'done';
     this.order[++this.index]=next;this.id=next;
   }
   snapshot(){
     const missing={status:'not_asked',value:null,note:null};
     const answers=Object.fromEntries(this.rules.map(({id})=>[id,this.items[id]??missing]));
     const action_family=this.branch.actions?.find(([k])=>k===this.value('action'))?.[2]??(this.value('action')==='dk'?'dk':null);
-    return JSON.parse(JSON.stringify({version:'3.0',focus_id:this.focus,focus_method:this.mode,action_family,answers}));
+    return JSON.parse(JSON.stringify({version:this.version,focus_id:this.focus,focus_method:this.mode,action_family,answers}));
   }
 }
 if(typeof module!=='undefined')module.exports=Survey;
 
 const root=document.querySelector('main'), data=JSON.parse(document.getElementById('survey-data').textContent);
-const flow=new Survey(data), quit=document.getElementById('quit');
+const FORM_VERSION='3.0';
+const flow=new Survey(data,FORM_VERSION), quit=document.getElementById('quit');
 const BOT_URL='https://t.me/oprosnicheklive_bot';
-const CONSENT_VERSION='2026-12-16-full';
-const telegram=window.Telegram?.WebApp;
+const CONSENT_VERSION='2026-12-17-telegram';
+const webMode=location.pathname==='/web'||location.pathname==='/web/';
+const telegram=webMode?null:window.Telegram?.WebApp;
 let authorized=false, setupState='loading', intake=null, setupRequest=null;
 function configuredPublicIdentity(c){
   return typeof c?.operator_label==='string'&&c.operator_label.trim().length>0
@@ -3122,7 +3573,7 @@ async function loadIntake(){
     if(config?.ok!==true||!['pilot','public'].includes(config.mode)||typeof config.intake_open!=='boolean')throw Error('Config invalid');
     if(setupRequest!==req)return;
     intake=config;
-    setupState=config.intake_open&&(config.mode==='pilot'||configuredPublicIdentity(config))?'ready':'closed';
+    setupState=config.intake_open&&(webMode?config.mode==='public'&&configuredPublicIdentity(config):config.mode==='pilot'||configuredPublicIdentity(config))?'ready':'closed';
   }catch{if(setupRequest===req)setupState='offline'}
   finally{
     clearTimeout(timer);
@@ -3148,16 +3599,18 @@ function clearSubmit(){
 }
 function showDone(){
   header('done');
-  const a=el(root,'section','','','lead');a.className='send-page';
+  const finished=['success','duplicate'].includes(submitState);
+  const a=el(root,'section','',finished?'send-page reward':'send-page','lead');
   const heading=submitState==='success'?'Спасибо!':submitState==='duplicate'?'Ответ уже есть':'Готово к отправке';
+  if(submitState==='idle')el(a,'p','ПРОВЕРКА ОТВЕТОВ','context');
   title(a,heading);
   const msg={
-    idle:'Проверь ответы перед отправкой. Если передумал, просто закрой опрос.',
+    idle:'Проверь ответы перед отправкой.',
     pending:'Отправляем ответы…',
     success:'Ответы сохранены.',
     duplicate:'В этом опросе у тебя уже есть сохранённый ответ. Новый не записан.',
-    stale:'Сессия Telegram истекла или не подтверждена. Вернись в бот и снова открой опрос. Проверить, есть ли ответ, можно командой /my_data.',
-    rejected:'Ответы не приняты. Вернись в бот и снова открой опрос.',
+    stale:webMode?'Браузер не подтвердил сессию. Разреши файлы cookie для этого сайта и открой опрос заново.':'Сессия Telegram истекла или не подтверждена. Вернись в бот и снова открой опрос.',
+    rejected:webMode?'Ответы не приняты. Начни опрос заново.':'Ответы не приняты. Вернись в бот и снова открой опрос.',
     retry:'Не удалось подтвердить, что ответы записаны. Попробуй ещё раз: повтор не создаст вторую запись.',
     busy:'Сервис временно недоступен. Подожди немного и попробуй снова.'
   }[submitState];
@@ -3165,20 +3618,20 @@ function showDone(){
   p.setAttribute('role','status');
   p.setAttribute('aria-live','polite');
   if(['success','duplicate'].includes(submitState)){
-    el(a,'p','В личном чате с ботом можно посмотреть ответы (/my_data) или удалить их (/delete_my_data).','muted');
-    botLink(a);return;
+    gift(a);
+    return;
   }
   if(['stale','rejected'].includes(submitState)){
-    botLink(a);return;
+    if(webMode)btn(a,'restart','Вернуться к началу',reset,'primary');else botLink(a);return;
   }
   if(submitState==='pending')return;
   if(submitState==='idle'){
-    const det=el(a,'details');el(det,'summary','Мои ответы · '+(flow.order.length-1));
-    det.open=privacyNotice || Object.values(flow.items).some(a=>!!a.note);
+    const det=el(a,'details','','review');el(det,'summary','Проверить ответы');
+    det.open=true;
     const dl=el(det,'dl');
     for(const id of flow.order.slice(0,-1)){
       const answer=flow.items[id];
-      const reader=new Survey(data);reader.focus=flow.focus;reader.items=flow.items;reader.id=id;
+      const reader=new Survey(data,FORM_VERSION);reader.focus=flow.focus;reader.items=flow.items;reader.id=id;
       const item=reader.screen();el(dl,'dt',item.q);
       const vals=[answer.value].flat();
       const names=item.options.filter(([k])=>vals.includes(k)).map(([,label])=>label);
@@ -3195,13 +3648,16 @@ function showDone(){
         });
       }
     }
-    el(a,'p','Организатор увидит твои ответы в таблице, включая написанный текст. Ответы не публикуются. Не указывай имена, контакты и другие личные данные.','muted','exportDisclosure');
+    el(a,'p','Организатор увидит ответы, включая написанный текст. Ответы не публикуются. Не указывай имена, контакты и другие личные данные.','muted','exportDisclosure');
+    const info=el(a,'details','','privacy');
+    el(info,'summary','Кто увидит ответы');
+    el(info,'p','Организатор может получить результаты в закрытой выгрузке и своём личном чате с ботом.','muted');
   }
   btn(a,'submit',submitState==='idle'?'Отправить ответы':'Повторить отправку',send,'primary');
 }
 async function send(){
   if(!authorized||flow.id!=='done'||!['idle','retry','busy'].includes(submitState))return;
-  if(!signedSession()){submitState='stale';render();return}
+  if(!webMode&&!signedSession()){submitState='stale';render();return}
   if(!requestBody){
     const response=flow.snapshot();
     const includeNotes=Object.values(response.answers).some(answer=>answer.note!==null);
@@ -3216,9 +3672,14 @@ async function send(){
   const timer=setTimeout(()=>controller?.abort(),18000);
   submitState='pending';render();
   try{
-    const reply=await fetch('/api/submit',{
-      method:'POST',headers:{Authorization:'Bearer '+telegram.initData,'Content-Type':'application/json'},
-      body:requestBody,signal:controller.signal,cache:'no-store',credentials:'omit',
+    if(webMode){
+      const session=await fetch('/api/web/session',{method:'GET',cache:'no-store',credentials:'same-origin',
+        redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if(!session.ok){submitState=session.status===429?'busy':'retry';return}
+    }
+    const reply=await fetch(webMode?'/api/web/submit':'/api/submit',{
+      method:'POST',headers:{...(webMode?{}:{Authorization:'Bearer '+telegram.initData}),'Content-Type':'application/json'},
+      body:requestBody,signal:controller.signal,cache:'no-store',credentials:webMode?'same-origin':'omit',
       redirect:'error',referrerPolicy:'no-referrer'
     });
     let outcome={};
@@ -3241,6 +3702,72 @@ async function send(){
     if(attempt===epoch){controller=null;render()}
   }
 }
+function gift(parent){
+  const aside=el(parent,'section','','gift','gift');
+  aside.setAttribute('aria-label','Подарок за участие');
+  const stage=el(aside,'div','','gift-stage');
+  const card=el(stage,'div','','gift-prize','giftPrize');
+  card.setAttribute('role','img');
+  card.setAttribute('aria-label','Синий герой Опросничка обнимает маленькое солнце среди луговых цветов.');
+  card.hidden=true;card.tabIndex=-1;
+  card.append(get('giftCard').content.cloneNode(true));
+  stage.append(get('giftCase').content.cloneNode(true));
+  const controls=el(aside,'div','','reward-controls');
+  const status=el(controls,'p','','gift-message','giftStatus');status.hidden=true;
+  const claim=btn(controls,'claimGift','Получить приз',()=>{
+    if(!card.hidden)return;
+    card.hidden=false;
+    aside.classList.add('gift-open');
+    claim.hidden=true;
+    status.hidden=false;status.textContent='Немного тепла тебе';
+    card.setAttribute('aria-describedby',status.id);
+    card.focus({preventScroll:true});
+  },'primary');
+  claim.setAttribute('aria-controls','giftPrize');
+}
+// Optional standalone replay. No intake or survey state, no receipt or data requests.
+const replayGift=webMode&&location.hash==='#gift';
+function showGiftPreview(){
+  root.replaceChildren();root.dataset.screen='gift-preview';
+  header('intro');
+  const a=el(root,'section','','send-page reward gift-preview','lead');
+  title(a,'Подарок от Опросничка');
+  gift(a);
+  show();
+}
+function webData(parent){
+  const card=el(parent,'details','','privacy');
+  el(card,'summary','Мои данные');
+  el(card,'p','Здесь можно скачать или удалить ответ, сохранённый из этого браузера.','muted');
+  const status=el(card,'p','','muted','dataStatus');status.setAttribute('role','status');
+  const actions=el(card,'div');
+  async function go(method){
+    download.disabled=remove.disabled=true;
+    status.textContent='Подключаемся…';
+    try{
+      const response=await fetch('/api/web/my-data',{method,credentials:'same-origin',cache:'no-store',
+        redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
+      if([401,404].includes(response.status)){status.textContent='В этом браузере нет сохранённого ответа.';return}
+      if(!response.ok)throw Error('Data request failed');
+      const data=await response.json();
+      if(data?.ok!==true)throw Error('Data response invalid');
+      if(method==='DELETE'){
+        status.textContent='Ответов из этого браузера в рабочей базе больше нет.';
+        return;
+      }
+      if(!data.data){status.textContent='В этом браузере нет сохранённого ответа.';return}
+      const url=URL.createObjectURL(new Blob([JSON.stringify(data.data,null,2)],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='мой-ответ.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),2000);
+      status.textContent='Файл с ответами готов.';
+    }catch{status.textContent='Не удалось подключиться. Попробуй ещё раз.'}
+    finally{download.disabled=remove.disabled=false}
+  }
+  const download=btn(actions,'downloadMine','Скачать мой ответ',()=>go('GET'));
+  const remove=btn(actions,'deleteMine','Удалить мой ответ',()=>{
+    if(window.confirm('Удалить ответ из рабочей базы? Копии в Telegram и выгрузках останутся.'))go('DELETE');
+  });
+}
 function privacy(parent){
   const det=el(parent,'details','','privacy');
   el(det,'summary','Как храним ответы');
@@ -3250,14 +3777,16 @@ function privacy(parent){
   }
   lines.push(
     'До нажатия «Отправить ответы» ответы находятся только в открытом окне. Любой вопрос можно пропустить.',
-    'Ответы связаны с защищённым кодом Telegram-аккаунта, поэтому они не анонимны. Код нужен, чтобы найти или удалить свой ответ и не записать его дважды.',
-    'Ответы доступны владельцу опроса до 90 дней. Просроченные записи удаляются при следующем обращении к сервису. Технические копии Cloudflare могут оставаться доступными для восстановления до 30 дней после удаления из рабочей базы.',
-    'В выгрузку входят выбранные варианты и написанный тобой текст. Имена, ники, ID Telegram и время отправки из профиля и системы не выгружаются.',
-    'В течение часа после удаления действует защита от повторной отправки старой анкеты. Для этого используется временная отметка с кодом, без ответов. Просроченная отметка удаляется при очистке базы.',
-    'Посмотреть ответы: /my_data. Удалить из рабочей базы: /delete_my_data. Напиши команду в личном чате с ботом. Она не удаляет уже выгруженные копии.',
+    webMode?'Веб-версия не требует имени, почты или аккаунта. Случайный код в файле cookie позволяет этому браузеру найти или удалить ответ и не записать его дважды. Если удалить cookie или сменить браузер, найти ответ через сайт не получится.':'Ответы связаны с защищённым кодом Telegram-аккаунта, поэтому они не анонимны. Код нужен, чтобы найти или удалить свой ответ и не записать его дважды.',
+    'Ответы хранятся в рабочей базе до 90 дней. Просроченные записи удаляются при следующем обращении к сервису. Технические копии Cloudflare могут оставаться доступными для восстановления до 30 дней после удаления из рабочей базы.',
+    'Организатор увидит ответы, включая написанный текст, в закрытой выгрузке и может получить их в своём личном чате с ботом. Имена, ники, ID Telegram из профиля не передаются. Системное время отправки не добавляется в выгрузку.',
+    webMode?'После удаления прежний код браузера не даёт повторно отправить старую анкету.':'В течение часа после удаления действует защита от повторной отправки старой анкеты. Для этого используется временная отметка с кодом, без ответов. Просроченная отметка удаляется при очистке базы.',
+    'Удаление из рабочей базы не затрагивает копии в Telegram и выгрузках.',
     'На последнем экране можно исправить или удалить написанный текст до отправки. Не пиши имена, контакты и другие личные данные.'
   );
   for(const s of lines)el(det,'p',s,'muted');
+  if(webMode)webData(det);
+  else el(det,'p','Команды для управления своими данными: /privacy в боте.','muted');
 }
 
 const get=id=>document.getElementById(id);
@@ -3275,59 +3804,78 @@ function previous(){flow.back();render()}
 get('confirmExit').onclick=()=>{quit.close();reset()};
 get('cancelExit').onclick=()=>quit.close();
 function header(mode){
-  const h=el(root,'header');
-  if(mode==='intro'||mode==='end'||flow.index===0||submitState!=='idle')el(h,'span','Опросничек','wordmark');
-  else btn(h,'back','← Назад',previous);
-  if(mode==='intro'||mode==='end')el(h,'span','Опрос 3.0');
-  else if(['idle','retry','busy'].includes(submitState)){
+  const h=el(root,'header','','app-header');
+  if(mode==='intro'||mode==='end'||flow.index===0||submitState!=='idle'){
+    const brand=el(h,'span','','wordmark');
+    const mark=el(brand,'span','','brand-mark');mark.setAttribute('aria-hidden','true');
+    el(brand,'span','Опросничек');
+  }else btn(h,'back','← Назад',previous,'back-link');
+  if(!['intro','end'].includes(mode)&&['idle','retry','busy'].includes(submitState)){
     btn(h,'exit','Выйти',()=>{
       get('quitText').textContent=submitState==='idle'
         ?'Ответы в этом окне исчезнут и не будут отправлены.'
-        :'Ответы в этом окне исчезнут. Если сервер успел их записать, посмотреть или удалить их можно в чате с ботом.';
+        :'Черновик исчезнет из этого окна. Если ответы уже успели сохраниться, повторно они не запишутся.';
       quit.showModal();
     });
   }
 }
 function cover(x){
   if(x.id==='done'){showDone();return}
-  const end=x.id==='end';header(x.id);
-  const a=el(root,'section','','','lead');a.append(get('doodle').content.cloneNode(true));
-  title(a,x.q);
+  const end=x.id==='end';
+  if(end)header(x.id);
+  const a=el(root,'section','',end?'landing':'landing cover-sheet','lead');
+  if(!end)el(a,'p','Опросничек','cover-signature');
+  const art=el(a,'div','','intro-art');art.append(get('doodle').content.cloneNode(true));
+  const copy=el(a,'div','','intro-copy');
+  title(copy,x.q);
   if(end){
-    el(a,'p','Опрос не начат. Ничего не отправлено. Это окно можно закрыть.','muted');
-    btn(a,'restart','Вернуться к началу',reset,'primary');
-  }else if(!signedSession()){
-    el(a,'p','Открой опрос из меню бота или по его кнопке «Открыть опрос». Без Telegram начать опрос нельзя.');
-    botLink(a);
+    el(copy,'p','Опрос не начат. Ничего не отправлено. Это окно можно закрыть.','muted');
+    btn(copy,'restart','Вернуться к началу',reset,'primary');
+  }else if(!webMode&&!signedSession()){
+    el(copy,'p','Открой опрос из меню бота или по его кнопке «Открыть опрос». Без Telegram начать опрос нельзя.');
+    botLink(copy);
   }else if(setupState!=='ready'){
     const text={loading:'Подключаемся к опросу…',offline:'Не удалось подключиться. Проверь интернет и попробуй снова.',closed:'Приём ответов закрыт.'}[setupState];
-    el(a,'p',text,'','intakeMessage').setAttribute('role','status');
-    if(setupState==='offline')btn(a,'tryIntake','Повторить подключение',loadIntake,'primary');
+    el(copy,'p',text,'','intakeMessage').setAttribute('role','status');
+    if(setupState==='offline')btn(copy,'tryIntake','Повторить подключение',loadIntake,'primary');
+    if(webMode&&setupState==='closed')privacy(copy);
   }else{
-    if(intake.mode==='pilot')el(a,'p','Закрытая техническая проверка. В этом режиме опрос принимает только ответы организатора.','muted');
-    el(a,'p',x.lead);el(a,'p',x.hint,'muted');privacy(a);
-    btn(a,'start',x.start,()=>{authorized=true;setConfirmation(true);flow.start();render()},'primary');
-    btn(a,'decline',x.decline,()=>{clearSubmit();flow.reset();root.replaceChildren();root.dataset.screen='end';cover({id:'end',q:'До встречи!'});show()},'full');
+    if(intake.mode==='pilot')el(copy,'p','Закрытая техническая проверка. В этом режиме опрос принимает только ответы организатора.','muted');
+    el(copy,'p',x.lead,'intro-subhead');
+    el(copy,'p',x.hint,'muted');
+    el(copy,'p','После отправки тебя ждёт маленький подарок.','gift-note');
+    const acts=el(copy,'div','','intro-actions');
+    btn(acts,'start',x.start,()=>{authorized=true;setConfirmation(true);flow.start();render()},'primary');
+    btn(acts,'decline',x.decline,()=>{clearSubmit();flow.reset();root.replaceChildren();root.dataset.screen='end';cover({id:'end',q:'До встречи!'});show()},'full');
+    const foot=el(copy,'div','','cover-foot');
+    el(foot,'p','Ответы не публикуются.','cover-disclaimer');
+    privacy(foot);
   }
 }
 function render(){
-  const x=flow.screen(),id=x.id;root.replaceChildren();root.dataset.screen=id;
+  const x=flow.screen(),id=x.id;root.replaceChildren();root.dataset.screen=['success','duplicate'].includes(submitState)?'success':id;
   if(id==='intro'||id==='done'){cover(x);show();return}
   header('question');
-  const progress=el(root,'div','','step');progress.setAttribute('role','img');progress.setAttribute('aria-label','Раздел '+x.stage+' из 3');
+  const progressRow=el(root,'div','','survey-progress');
+  el(progressRow,'span','Раздел '+x.stage+' из 3','progress-label');
+  const progress=el(progressRow,'div','','step');progress.setAttribute('aria-hidden','true');
   for(let i=1;i<=3;i++)el(progress,'span','',x.stage>=i?'on':'');
   let context=['','Ситуация','Что произошло','В завершение'][x.stage];
   if(!['episodes','focus','age'].includes(id)&&flow.focus)context=flow.branch.label;
   if(['outcome','follow'].includes(id))context='Первый шаг: '+flow.branch.actions.find(([a])=>a===flow.value('action'))[1].toLowerCase();
   if(id==='follow'&&flow.value('action')==='none')context=flow.branch.label;
-  el(root,'p',context,'context','context');
-  title(root,x.q).setAttribute('aria-describedby',x.hint?'context hint':'context');
-  if(x.hint)el(root,'p',x.hint,'hint','hint');
-  const group=el(root,'fieldset'); group.setAttribute('aria-labelledby','heading');if(x.hint)group.setAttribute('aria-describedby','hint');
+  const question=el(root,'div','','question-head');
+  el(question,'p',context,'context','context');
+  title(question,x.q).setAttribute('aria-describedby',x.hint?'context hint':'context');
+  const support=el(question,'div','','prompt-support');
+  if(x.hint)el(support,'p',x.hint,'hint','hint');
+  const picked=x.multi?el(support,'p','','prompt-count','picked'):null;
+  if(picked){picked.setAttribute('role','status');picked.setAttribute('aria-atomic','true')}
+  const group=el(root,'fieldset','','options'); group.setAttribute('aria-labelledby','heading');if(x.hint)group.setAttribute('aria-describedby','hint');
   const stored=flow.items[id], values=stored?.value??null, chosen=new Set([values].flat().filter(v=>v!==null));
   const controls=[];let detail=null,note=null;
   function noteBox(parent){
-    detail=el(parent,'details');el(detail,'summary',id==='episodes'?'Описать свой случай':id==='action'?'Добавить способ или сервис':id==='paymentReason'?'Уточнить, за что был платёж':'Добавить пару слов');
+    detail=el(parent,'details','',id==='episodes'?'option-details':'answer-details');el(detail,'summary',id==='episodes'?'Описать свой случай':id==='action'?'Добавить способ или сервис':id==='paymentReason'?'Уточнить, за что был платёж':'Добавить пару слов');
     el(detail,'small',x.note,'','notePrompt');note=el(detail,'textarea','','','note');note.rows=2;note.maxLength=160;note.value=stored?.note||'';note.autocomplete='off';note.spellcheck=false;note.setAttribute('aria-labelledby','notePrompt');note.setAttribute('autocorrect','off');
     const n=el(detail,'p','','','count');note.oninput=()=>n.textContent=note.value.length+' / 160';note.oninput();
   }
@@ -3338,8 +3886,8 @@ function render(){
     if(id==='episodes'&&key==='other')noteBox(group);
   }
   if(x.note&&!note)noteBox(root);
-  el(root,'div','','space');
-  const foot=el(root,'footer'),status=el(foot,'div','','','status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const status=el(root,'div','','question-status','status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const foot=el(root,'footer');
   const actions=el(foot,'div','','actions');
   btn(actions,'skip',id==='focus'?'Без подробностей':'Пропустить',()=>go(true));
   const next=btn(actions,'next',id==='age'?'Завершить':'Дальше',()=>go(false),'primary');
@@ -3366,26 +3914,26 @@ function render(){
     }
     next.disabled=chosen.size===0;
     status.classList.toggle('warning',cap);
+    if(picked)picked.textContent=chosen.has('none')||chosen.has('dk')?'Выбран 1 вариант':'Выбрано: '+chosen.size+' из 3';
     status.textContent=cap?'Не больше трёх. Сними одну отметку, чтобы добавить другую.':
-      x.multi&&chosen.size&&!chosen.has('none')&&!chosen.has('dk')?'Выбрано: '+chosen.size+' из 3':
       id==='focus'&&chosen.has('tie')?'Выберем один из отмеченных случаев наугад.':'';
     if(detail){
       detail.hidden=!chosen.size||(['episodes','follow'].includes(id)&&!chosen.has('other'))||(id==='action'&&(chosen.has('none')||chosen.has('dk')));
       if(detail.hidden){detail.open=false;note.value='';note.oninput()}
-      else if((chosen.has('other')&&(id!=='episodes'||chosen.size===1))||(!touched&&stored?.note))detail.open=true;
+      else if(chosen.has('other')||(!touched&&stored?.note))detail.open=true;
     }
   }
   update();show();
 }
 window.addEventListener('pagehide',()=>{clearSubmit();flow.reset()});
-window.addEventListener('pageshow',e=>{if(e.persisted)render()});
+window.addEventListener('pageshow',e=>{if(e.persisted)replayGift?showGiftPreview():render()});
 try{
   telegram?.ready?.();
   telegram?.expand?.();
-  telegram?.setHeaderColor?.('#f8f7f1');
-  telegram?.setBackgroundColor?.('#f8f7f1');
+  telegram?.setHeaderColor?.('#f6f4ed');
+  telegram?.setBackgroundColor?.('#f6f4ed');
 }catch{}
-if(signedSession())loadIntake();else render();
+if(replayGift)showGiftPreview();else if(webMode||signedSession())loadIntake();else render();
 
 })();
 </script>

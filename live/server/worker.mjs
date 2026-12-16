@@ -1,6 +1,7 @@
 // Survey, SPEC and PAGE come from the verified same-origin build (see build.mjs).
 const LEGACY_CONSENT_VERSION = '2026-12-16';
-const CONSENT_VERSION = '2026-12-16-full';
+const EXPORT_CONSENT_VERSION = '2026-12-16-full';
+const CONSENT_VERSION = '2026-12-17-telegram';
 const SESSION = 3600;
 const LIFE = 90 * 86400;
 const PER_PAGE = 250;
@@ -136,11 +137,12 @@ function personalText(note) {
 function canonicalSubmission(body) {
   const fields=['submission_id','adult_confirmed','consent_version','response'];
   if(record(body)&&Object.hasOwn(body,'include_notes')) fields.push('include_notes');
-  if(!shape(body,fields) || body.adult_confirmed!==true || ![LEGACY_CONSENT_VERSION,CONSENT_VERSION].includes(body.consent_version) ||
+  if(!shape(body,fields) || body.adult_confirmed!==true || ![LEGACY_CONSENT_VERSION,EXPORT_CONSENT_VERSION,CONSENT_VERSION].includes(body.consent_version) ||
      typeof body.submission_id!=='string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(body.submission_id)) return null;
   const {response:r,include_notes:notes=false}=body;
   if(typeof notes!=='boolean' || !shape(r,['version','focus_id','focus_method','action_family','answers']) ||
-     r.version!=='3.0' || !shape(r.answers,rules)) return null;
+     !['3.0','3.1'].includes(r.version) || (r.version==='3.1' && body.consent_version!==CONSENT_VERSION) ||
+     !shape(r.answers,rules)) return null;
   for(const key of rules) {
     const a=r.answers[key];
     if(!shape(a,['status','value','note'])) return null;
@@ -151,7 +153,7 @@ function canonicalSubmission(body) {
        typeof a.value!=='string')) return null;
   }
   // Replay only visited questions. No client-supplied skip, branch or metadata is trusted.
-  const flow = new Survey(SPEC);
+  const flow = new Survey(SPEC,r.version);
   flow.start();
   try {
     while(flow.id!=='done') {
@@ -213,30 +215,73 @@ async function submissionStep(stage, action) {
     throw e;
   }
 }
-async function submit(req,env,origin,now) {
+async function submit(req,env,origin,now,ctx) {
   requireThat((!req.headers.has('origin') || req.headers.get('origin')===origin) &&
     (!req.headers.has('sec-fetch-site') || req.headers.get('sec-fetch-site')==='same-origin'),403,'origin');
   const user=await session(req,env,now);
   requireThat(user,401,'invalid_session');
   requireThat(accepting(env,user.id),503,'paused');
+  return storeSubmission(req,env,now,ctx,{subject:await subjectFor(env,user.id),date:user.date},'telegram');
+}
+async function storeSubmission(req,env,now,ctx,user,source) {
   const body=await readJson(req,16384);
-  const payload=canonicalSubmission(body);
+  if(source==='web') requireThat([EXPORT_CONSENT_VERSION,CONSENT_VERSION].includes(body?.consent_version),422,'invalid_submission');
+  let payload=canonicalSubmission(body);
   requireThat(payload,422,'invalid_submission');
+  if(source==='web') payload=JSON.stringify({...JSON.parse(payload),source});
   const db=env.DB;
-  const subject=await subjectFor(env,user.id);
+  const subject=user.subject;
   const sid=body.submission_id.toLowerCase();
+  const revocations=source==='web'?'web_revocations':'revocations';
   // One transaction: prune, test revocation, insert once per subject, inspect the winning row.
   const [insert,read]=await submissionStep('db',()=>transaction(db,now,
     stmt(db,'INSERT INTO responses (subject,submission_id,created_at,payload) '+
-      'SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM revocations WHERE subject=? AND revoked_at>=?) '+
+      `SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM ${revocations} WHERE subject=? AND revoked_at>=?) `+
       'ON CONFLICT(subject) DO NOTHING',subject,sid,now,payload,subject,user.date),
     stmt(db,'SELECT submission_id,payload FROM responses WHERE subject=? AND created_at>? '+
-      'AND NOT EXISTS (SELECT 1 FROM revocations WHERE subject=? AND revoked_at>=?)',
+      `AND NOT EXISTS (SELECT 1 FROM ${revocations} WHERE subject=? AND revoked_at>=?)`,
       subject,now-LIFE,subject,user.date)));
   const existing=read.results[0];
   requireThat(existing,401,'invalid_session');
   requireThat(existing.submission_id===sid && existing.payload===payload,409,'already_submitted');
-  return reply(insert.meta.changes>0?201:200);
+  if(insert.meta.changes>0) {
+    if(env.TRANSPORT==='webhook_reply' && env.NOTIFY_DIRECT!=='1') return reply(201);
+    const delivery=notifyOwner(env,JSON.parse(payload),source)
+      .catch(()=>console.error('survey_notification:delivery_unavailable'));
+    if(typeof ctx?.waitUntil==='function') ctx.waitUntil(delivery);
+    else await delivery;
+    return reply(201);
+  }
+  return reply();
+}
+
+function notifyOwner(env,payload,source) {
+  return deliverOwner({...env,TRANSPORT:'direct'},payload,source);
+}
+function deliverOwner(env,payload,source,headingPrefix='Новый ответ') {
+  const heading=headingPrefix+' в «Опросничке» ('+(source==='web'?'сайт':'Telegram')+')';
+  const send=text=>telegram(env,'sendMessage',{
+    chat_id:Number(env.ADMIN_ID),text,link_preview_options:{is_disabled:true}
+  });
+  if(payload.consent_version!==CONSENT_VERSION) return send(heading+'. Ответы: /export');
+  const r=payload.response, reader=new Survey(SPEC,r.version);
+  reader.focus=r.focus_id;
+  reader.items=r.answers;
+  const blocks=[];
+  for(const id of rules) {
+    const a=r.answers[id];
+    if(a.status==='not_asked') continue;
+    reader.id=id;
+    const screen=reader.screen();
+    const values=[a.value].flat();
+    const labels=values.map(value=>screen.options.find(([key])=>key===value)?.[1]||value);
+    const answer=a.status==='skipped'?'Пропущено':
+      id==='focus'&&a.value==='tie'?'Случайный выбор: '+reader.branch.label:labels.join('; ');
+    blocks.push(screen.q+'\n'+answer+(payload.include_notes && a.note?'\nТекст: '+a.note:''));
+  }
+  const message=heading+'\n\n'+blocks.join('\n\n');
+  if(message.length<=4000) return send(message);
+  return sendFile(env,Number(env.ADMIN_ID),'Ответ Опросничка.txt','text/plain;charset=utf-8',message,heading);
 }
 
 function csvCell(value) {
@@ -248,15 +293,15 @@ function csvCell(value) {
 function exportCsv(records) {
   const line=cells=>cells.map(csvCell).join(';');
   const columns=['version','focus_id','focus_method','action_family',
-    ...rules.flatMap(id=>[id+'_status',id+'_value',id+'_has_note',id+'_note'])];
+    ...rules.flatMap(id=>[id+'_status',id+'_value',id+'_has_note',id+'_note']),'source'];
   const rows=records.map(({payload})=>{
-    const {response:r,consent_version,include_notes}=JSON.parse(payload);
+    const {response:r,consent_version,include_notes,source='telegram'}=JSON.parse(payload);
     // Never broaden the disclosure for responses submitted on the old form.
-    const canExportText=consent_version===CONSENT_VERSION && include_notes===true;
+    const canExportText=[EXPORT_CONSENT_VERSION,CONSENT_VERSION].includes(consent_version) && include_notes===true;
     return line([r.version,r.focus_id,r.focus_method,r.action_family,...rules.flatMap(id=>{
       const a=r.answers[id];
       return [a.status,Array.isArray(a.value)?a.value.join('|'):a.value,a.note!==null?1:0,canExportText?a.note:null];
-    })]);
+    }),source]);
   });
   return '\uFEFF'+[line(columns),...rows].join('\r\n')+'\r\n';
 }
@@ -306,11 +351,11 @@ function privateCommand(update,now) {
      m.chat?.type!=='private' || !person(m.from?.id) || m.chat.id!==m.from.id ||
      m.from.is_bot!==false || m.forward_origin || m.forward_date || m.via_bot ||
      m.sender_chat || m.is_automatic_forward || m.business_connection_id) return null;
-  const match=m.text.trim().match(/^\/(start|help|privacy|my_data|delete_my_data|export)(?:@oprosnicheklive_bot)?(?: ([a-z0-9_-]{1,64}))?$/i);
+  const match=m.text.trim().match(/^\/(start|help|privacy|my_data|delete_my_data|export|new|test_notice)(?:@oprosnicheklive_bot)?(?: ([a-z0-9_-]{1,64}))?$/i);
   if(!match) return null;
   const command=match[1].toLowerCase(), param=match[2];
-  if(param && command!=='start' && !(command==='export' && /^[1-9]\d{0,4}$/.test(param))) return null;
-  return {command,id:m.from.id,date:m.date,page:command==='export'&&param?Number(param):1};
+  if(param && command!=='start' && !(['export','new'].includes(command) && /^[1-9]\d{0,4}$/.test(param))) return null;
+  return {command,id:m.from.id,date:m.date,page:['export','new'].includes(command)&&param?Number(param):1};
 }
 async function webhook(req,env,origin,now) {
   requireThat(await webhookSecret(req,env),401,'invalid_webhook');
@@ -320,6 +365,34 @@ async function webhook(req,env,origin,now) {
   requireThat([undefined,'direct','webhook_reply'].includes(env.TRANSPORT),503,'unavailable');
   const {command,id,date,page}=action;
   const db=env.DB;
+  if(command==='test_notice') {
+    if(String(id)!==env.ADMIN_ID) return reply();
+    let result='network';
+    try {
+      const delivery=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/sendMessage',{
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(3500),
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({chat_id:Number(env.ADMIN_ID),text:'Тест уведомлений Опросничка. Это проверка, не ответ участника.'})
+      });
+      result=delivery.ok?(await delivery.json()).ok===true?'ok':'api':'http_'+delivery.status;
+    } catch {}
+    console.error('survey_notice_probe:'+result);
+    if(result==='ok') return reply();
+    // Independently ask Telegram itself to relay the result of the direct send.
+    return sendText({...env,TRANSPORT:'webhook_reply'},id,'Тест прямой доставки Опросничка: '+result+'. Анкета в базу не добавлялась.');
+  }
+  if(command==='new') {
+    if(String(id)!==env.ADMIN_ID) return reply();
+    const [lookup]=await transaction(db,now,stmt(db,
+      `SELECT payload FROM responses
+       WHERE created_at>? AND json_extract(payload,'$.consent_version')=?
+       ORDER BY created_at DESC,subject ASC LIMIT 1 OFFSET ?`,now-LIFE,CONSENT_VERSION,page-1));
+    if(!lookup.results.length) return sendText(env,id,page===1?
+      'Пока нет сохранённых анкет с согласием на получение ответа в Telegram. Для общей таблицы используй /export.':
+      'На этой позиции анкеты нет. /new показывает самый свежий ответ.');
+    const payload=JSON.parse(lookup.results[0].payload);
+    return deliverOwner(env,payload,payload.source,page===1?'Последний ответ':'Ответ №'+page+' от последнего');
+  }
   if(command==='export') {
     if(String(id)!==env.ADMIN_ID) return reply();
     const [pageData]=await transaction(db,now,stmt(db,
@@ -341,7 +414,7 @@ async function webhook(req,env,origin,now) {
       stmt(db,'INSERT INTO revocations (subject,revoked_at) VALUES (?,?) '+
         'ON CONFLICT(subject) DO UPDATE SET revoked_at=MAX(revoked_at,excluded.revoked_at)',subject,date));
     return sendText(env,id,'Удаление анкеты из рабочей базы обработано. '+
-      'Уже скачанные выгрузки и резервные копии не меняются. Чтобы ответить заново, открой опрос ещё раз.');
+      'Уже скачанные выгрузки, сообщения в Telegram и резервные копии не меняются. Чтобы ответить заново, открой опрос ещё раз.');
   } else if(command==='my_data') {
     const subject=await subjectFor(env,id);
     const [found]=await transaction(db,now,stmt(db,
@@ -359,21 +432,94 @@ async function webhook(req,env,origin,now) {
     const intro=open?'Что в последнее время давалось труднее, чем хотелось? Расскажи об одном случае. '+
       'Это поможет выбрать идею полезного сервиса. Участие добровольное, с 18 лет.':
       'Сейчас опрос закрыт для новых ответов.';
-    return sendText(env,id,intro+operator+
-      '\n\nОтветы доступны организатору для выгрузки 90 дней. То, что ты напишешь и отправишь, будет видно организатору в выгрузке.'+
-      '\n/my_data — получить свои ответы\n/delete_my_data — удалить их из рабочей базы',open?origin+'/':null);
+    if(command==='privacy') return sendText(env,id,
+      'Ответы хранятся в рабочей базе до 90 дней. Организатор может получить ответы, включая написанный текст, в закрытой выгрузке и своём личном чате с ботом. Ответы не публикуются.'+operator+
+      '\n\n/my_data — получить копию своей анкеты\n/delete_my_data — удалить её из рабочей базы. Уже скачанные выгрузки, сообщения в Telegram и резервные копии не меняются.');
+    return sendText(env,id,intro+operator+'\n\nКак храним ответы: /privacy.',open?origin+'/':null);
   }
 }
 
-async function route(req,env) {
+const WEB_COOKIE='__Host-survey';
+const webCookie=(value,ttl)=>WEB_COOKIE+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+ttl;
+async function webSession(req,env,now) {
+  const values=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(WEB_COOKIE+'='));
+  if(values.length!==1) return null;
+  const token=values[0].slice(WEB_COOKIE.length+1);
+  const match=token.match(/^([0-9a-f]{48})\.([1-9][0-9]{0,11})\.([0-9a-f]{64})$/);
+  if(!match) return null;
+  const [,id,t,sig]=match,date=Number(t);
+  if(date>now+SKEW || date<=now-LIFE) return null;
+  const key=await hmacKey(env.DATA_SECRET);
+  if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(sig.match(/../g),v=>parseInt(v,16)),
+    bytes('survey/web/session:'+id+'.'+t))) return null;
+  return {subject:hex(await mac(env.DATA_SECRET,'survey/web/subject:'+id)),date};
+}
+async function webLimit(req,env,now,action,limit) {
+  const ip=req.headers.get('CF-Connecting-IP');
+  if(!ip || !/^[a-f0-9.:]{2,45}$/i.test(ip)) return; // Local verification has no edge IP.
+  const window=now-now%3600;
+  const bucket=hex(await mac(env.DATA_SECRET,'survey/web/limit:'+action+':'+window+':'+ip));
+  const results=await env.DB.batch([
+    stmt(env.DB,'DELETE FROM web_limits WHERE expires<=?',now),
+    stmt(env.DB,'INSERT INTO web_limits(bucket,expires,count) VALUES (?,?,1) ON CONFLICT(bucket) DO UPDATE SET count=count+1 RETURNING count',bucket,window+3600)]);
+  requireThat(results[1]?.results?.[0]?.count<=limit,429,'rate_limited');
+}
+async function webRoute(req,env,origin,now,path,ctx) {
+  requireThat(!req.headers.has('authorization'),401,'invalid_session');
+  const write=req.method!=='GET';
+  requireThat((write?req.headers.get('origin')===origin:
+    !req.headers.has('origin')||req.headers.get('origin')===origin) &&
+    (!req.headers.has('sec-fetch-site')||['same-origin','none'].includes(req.headers.get('sec-fetch-site'))),403,'origin');
+  const user=await webSession(req,env,now);
+  const config=publicConfig(env);
+  const open=config.mode==='public'&&config.intake_open;
+  if(path==='/api/web/session') {
+    requireThat(req.method==='GET',405,'method_not_allowed');
+    requireThat(open,503,'paused');
+    if(user) return reply();
+    await webLimit(req,env,now,'session',40);
+    const raw=hex(crypto.getRandomValues(new Uint8Array(24)))+'.'+now;
+    const token=raw+'.'+hex(await mac(env.DATA_SECRET,'survey/web/session:'+raw));
+    return Response.json({ok:true},{headers:{...headers,'Set-Cookie':webCookie(token,LIFE)}});
+  }
+  if(path==='/api/web/submit') {
+    requireThat(req.method==='POST',405,'method_not_allowed');
+    requireThat(open,503,'paused');
+    requireThat(user,401,'invalid_session');
+    await webLimit(req,env,now,'submit',50);
+    return storeSubmission(req,env,now,ctx,user,'web');
+  }
+  requireThat(path==='/api/web/my-data',404,'not_found');
+  requireThat(['GET','DELETE'].includes(req.method),405,'method_not_allowed');
+  if(req.method==='GET') {
+    if(!user) return Response.json({ok:true,data:null},{headers});
+    const [found]=await transaction(env.DB,now,stmt(env.DB,
+      'SELECT payload FROM responses WHERE subject=? AND created_at>?',user.subject,now-LIFE));
+    return Response.json({ok:true,data:found.results.length?JSON.parse(found.results[0].payload):null},{headers});
+  }
+  if(user) {
+    await transaction(env.DB,now,
+      stmt(env.DB,'DELETE FROM responses WHERE subject=?',user.subject),
+      stmt(env.DB,'INSERT INTO web_revocations (subject,revoked_at) VALUES (?,?) ON CONFLICT(subject) DO UPDATE SET revoked_at=MAX(revoked_at,excluded.revoked_at)',user.subject,now));
+  }
+  return Response.json({ok:true},{headers:{...headers,'Set-Cookie':webCookie('',0)}});
+}
+async function route(req,env,ctx) {
   const url=new URL(req.url);
   const path=url.pathname;
-  const isPage=path==='/'||path==='/index.html';
+  if(path==='/prize.png') {
+    if(!['GET','HEAD'].includes(req.method)) return reply(405,'method_not_allowed');
+    const image=Uint8Array.from(atob(GIFT),char=>char.charCodeAt(0));
+    return new Response(req.method==='HEAD'?null:image,{headers:{...headers,
+      'Content-Type':'image/png','Cache-Control':'public, max-age=3600',
+      'Content-Length':String(image.length)}});
+  }
+  const isPage=path==='/'||path==='/index.html'||path==='/web'||path==='/web/';
   const isConfig=path==='/api/config';
   const isHealth=path==='/api/health';
   if(isPage || isConfig || isHealth) {
     if(!['GET','HEAD'].includes(req.method)) return reply(405,'method_not_allowed');
-    if(isPage) return new Response(req.method==='HEAD'?null:PAGE,{
+    if(isPage) return new Response(req.method==='HEAD'?null:path.startsWith('/web')?PAGE.replace(/<script[^>]+telegram-web-app\.js[^>]*><\/script>/i,''):PAGE,{
       headers:{...headers,'Content-Type':'text/html; charset=utf-8',
         'Permissions-Policy':'camera=(), microphone=(), geolocation=()'}});
     if(isConfig) return new Response(req.method==='HEAD'?null:JSON.stringify(publicConfig(env)),
@@ -384,24 +530,30 @@ async function route(req,env) {
     requireThat(check.success!==false,503,'unavailable');
     return req.method==='HEAD'?new Response(null,{headers}):reply();
   }
+  if(path.startsWith('/api/web/')) {
+    requireThat(configured(env),503,'unavailable');
+    const origin=publicOrigin(env,url.origin);
+    requireThat(url.origin===origin,403,'origin');
+    return webRoute(req,env,origin,epoch(),path,ctx);
+  }
   if(path!=='/api/submit' && path!=='/telegram') return reply(404,'not_found');
   if(req.method!=='POST') return reply(405,'method_not_allowed');
   requireThat(configured(env),503,'unavailable');
   const origin=publicOrigin(env,url.origin);
   requireThat(url.origin===origin,403,'origin');
-  return path==='/api/submit'?submissionStep('request',()=>submit(req,env,origin,epoch())):webhook(req,env,origin,epoch());
+  return path==='/api/submit'?submissionStep('request',()=>submit(req,env,origin,epoch(),ctx)):webhook(req,env,origin,epoch());
 }
 
 export default {
-  async fetch(req,env) {
-    try {return await route(req,env)}
+  async fetch(req,env,ctx) {
+    try {return await route(req,env,ctx)}
     catch(e) {
       // Neither Telegram API URLs nor requests/DB errors belong in responses or logs.
       return e instanceof Refusal?reply(e.status,e.message):reply(503,'unavailable');
     }
   },
   async scheduled(_event,env) {
-    try {await transaction(env.DB,epoch())}
+    try {const now=epoch(); await transaction(env.DB,now,stmt(env.DB,'DELETE FROM web_revocations WHERE revoked_at<=?',now-LIFE),stmt(env.DB,'DELETE FROM web_limits WHERE expires<=?',now))}
     catch {throw new Error('retention_failed')}
   }
 };

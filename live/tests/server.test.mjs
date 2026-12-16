@@ -257,7 +257,8 @@ test('webhook_reply passes one action to Telegram without outbound fetch', async
   assert.match((await after.json()).text,/нет твоих ответов/);
   const typo=await command('/start',guest,{},undefined,{TRANSPORT:'typo'});
   assert.equal(typo.status,503);
-  assert.equal(calls.length,0);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].chat_id,owner);
 });
 test('Bot API direct rejection does not count as a successful webhook delivery', async t=>{
   const {command}=fixtures(t);
@@ -281,10 +282,269 @@ test('owner export includes every newly disclosed text answer but never legacy n
   plain.consent_version='2026-12-16-full';
   assert.equal((await submit(plain,auth(guest+2))).status,201);
   await command('/export',guest);
-  assert.equal(calls.length,0);
+  assert.equal(calls.length,3);
+  assert.ok(calls.every(c=>c.chat_id===owner && !c.file));
   await command('/export',owner);
   const csv=calls.pop().data;
   for(const item of spec.rules) assert.ok(csv.includes('"'+item.id+'_note"'));
   assert.ok(csv.includes(`"'=1+2;""Новый текст""\nВторая строка"`));
   assert.ok(!csv.includes('Старая закрытая заметка'));
+});
+
+test('browser end-to-end: signed isolated session, common storage/export, no duplicate notification, own deletion', async t=>{
+  const {post,env,calls,rows,command}=fixtures(t);
+  const get=(path,headers={},method='GET')=>worker.fetch(new Request(url+path,{method,headers}),env);
+  const session=await get('/api/web/session');
+  assert.equal(session.status,200);
+  const cookie=session.headers.get('set-cookie');
+  assert.match(cookie,/HttpOnly; Secure; SameSite=Strict/);
+  const headers={origin:url,cookie:cookie.split(';')[0],'cf-connecting-ip':'203.0.113.5'};
+  const b=sample(['other'],'Моя ситуация');
+  b.consent_version='2026-12-16-full';
+  const send=(h=headers)=>post('/api/web/submit',b,h,{TRANSPORT:'webhook_reply',NOTIFY_DIRECT:'1'});
+  assert.equal((await send({...headers,origin:'https://outside.test'})).status,403);
+  assert.equal((await send({...headers,cookie:headers.cookie+'0'})).status,401);
+  assert.equal((await post('/api/submit',b,headers)).status,401);
+  assert.equal((await send()).status,201);
+  assert.equal((await send()).status,200);
+  assert.equal(rows().length,1);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].chat_id,owner);
+  assert.doesNotMatch(calls[0].text,/Моя ситуация/);
+  await command('/export',owner);
+  assert.match(calls[1].data,/"source"/);
+  assert.match(calls[1].data,/"Моя ситуация".*"web"/);
+  assert.equal((await (await get('/api/web/my-data')).json()).data,null);
+  assert.deepEqual((await (await get('/api/web/my-data',headers)).json()).data.response,b.response);
+  assert.equal((await get('/api/web/my-data',headers,'DELETE')).status,200);
+  assert.equal((await send()).status,401);
+  assert.equal(rows().length,0);
+});
+test('failed standalone Telegram delivery does not reverse a stored response',async t=>{
+  const {submit,rows}=fixtures(t);
+  globalThis.fetch.mock.mockImplementation(async()=>Response.json({ok:false},{status:503}));
+  const answer=sample();
+  assert.equal((await submit(answer)).status,201);
+  assert.equal((await submit(answer)).status,200);
+  assert.equal(globalThis.fetch.mock.callCount(),1);
+  assert.equal(rows().length,1);
+});
+
+test('updated disclosure activates private full response independently for both sources',async t=>{
+  const {submit,auth,post,env,calls,rows,command}=fixtures(t);
+  env.TRANSPORT='webhook_reply';
+  env.NOTIFY_DIRECT='1';
+  const original=sample(['other'],'Не хватает простого способа заметить перемены');
+  const v={...original,consent_version:'2026-12-17-telegram'};
+  const session=await worker.fetch(new Request(url+'/api/web/session'),env);
+  const cookie=session.headers.get('set-cookie').split(';')[0];
+  const browser=()=>post('/api/web/submit',v,{cookie,origin:url});
+  assert.equal((await browser()).status,201);
+  assert.equal((await browser()).status,200);
+  assert.equal((await submit(v)).status,201);
+  assert.equal((await submit(v)).status,200);
+  assert.equal(rows().length,2);
+  assert.equal(calls.length,2);
+  for(const [i,msg] of calls.entries()) {
+    assert.equal(msg.chat_id,owner);
+    assert.deepEqual(msg.link_preview_options,{is_disabled:true});
+    assert.ok(!('parse_mode' in msg));
+    assert.match(msg.text,i===0?/сайт/:/Telegram/);
+    assert.match(msg.text,/Текст: Не хватает простого способа заметить перемены/);
+    assert.doesNotMatch(msg.text,/episodes|not_asked|submission_id/);
+  }
+  assert.equal((await submit(original,auth(guest+55))).status,201);
+  assert.doesNotMatch(calls.at(-1).text,/Не хватает/);
+  const csv=await command('/export',owner);
+  const doc=(await csv.formData()).get('document');
+  assert.match(await doc.text(),/Не хватает простого способа заметить перемены/);
+});
+
+test('owner-only live delivery probe never writes answers',async t=>{
+  const {command,calls,rows}=fixtures(t);
+  const local={TRANSPORT:'webhook_reply'};
+  assert.deepEqual(await (await command('/test_notice',guest,{},undefined,local)).json(),{ok:true});
+  assert.equal(calls.length,0);
+  assert.deepEqual(await (await command('/test_notice',owner,{},undefined,local)).json(),{ok:true});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].chat_id,owner);
+  globalThis.fetch.mock.mockImplementation(async()=>Response.json({ok:false},{status:403}));
+  const failed=await (await command('/test_notice',owner,{},undefined,local)).json();
+  assert.equal(failed.method,'sendMessage');
+  assert.match(failed.text,/http_403/);
+  assert.equal(rows().length,0);
+});
+
+test('owner can pull most recent fully disclosed responses when direct delivery is unavailable',async t=>{
+  const {submit,auth,env,calls,command,all}=fixtures(t);
+  env.TRANSPORT='webhook_reply';
+  const newest=sample(['other'],'Недавняя заметка');
+  const earlier=sample(['other'],'Более ранняя заметка');
+  newest.consent_version=earlier.consent_version='2026-12-17-telegram';
+  assert.equal((await submit(earlier)).status,201);
+  all('UPDATE responses SET created_at=?',now()-20);
+  assert.equal((await submit(newest,auth(guest+2))).status,201);
+  assert.equal((await submit(sample(['other'],'Скрытая старая заметка'),auth(guest+3))).status,201);
+  assert.equal(calls.length,0);
+  assert.deepEqual(await (await command('/new',guest)).json(),{ok:true});
+  const one=await (await command('/new',owner)).json();
+  assert.equal(one.method,'sendMessage');
+  assert.equal(one.chat_id,owner);
+  assert.match(one.text,/Недавняя заметка/);
+  assert.doesNotMatch(one.text,/Скрытая старая заметка/);
+  assert.match((await (await command('/new 2',owner)).json()).text,/Более ранняя заметка/);
+  assert.match((await (await command('/new 3',owner)).json()).text,/анкеты нет/);
+  assert.match(await (await (await command('/export',owner)).formData()).get('document').text(),/Недавняя заметка/);
+});
+
+test('both survey entry points offer the same square inline prize after confirmed delivery',async ()=>{
+  for(const path of ['/','/web']) {
+    const html=await (await worker.fetch(new Request(url+path),{})).text();
+    assert.match(html,/После отправки тебя ждёт маленький подарок/);
+    assert.match(html,/if\(\['success','duplicate'\]\.includes\(submitState\)\)\{\s+gift\(a\);/);
+  }
+  const image=await worker.fetch(new Request(url+'/prize.png'),{});
+  assert.equal(image.headers.get('content-type'),'image/png');
+  const bytes=Buffer.from(await image.arrayBuffer());
+  assert.equal(bytes.readUInt32BE(16),840);
+  assert.equal(bytes.readUInt32BE(20),840);
+  assert.equal((await worker.fetch(new Request(url+'/prize.png',{method:'POST'}),{})).status,405);
+});
+
+test('gift renders from self-contained vector under the actual CSP on web and Telegram',async ()=>{
+  for(const path of ['/','/web']) {
+    const html=await (await worker.fetch(new Request(url+path),{})).text();
+    const policy=html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1];
+    assert.ok(policy?.split(';').some(s=>s.trim()==='img-src data:'),'do not relax the image policy');
+    const artwork=html.match(/<template id="giftCard">([\s\S]*?)<\/template>/)?.[1];
+    assert.ok(artwork && /<svg\b/.test(artwork) && /<path\b/.test(artwork),'visible inline prize vector');
+    assert.doesNotMatch(artwork,/<(?:img|image|script|foreignObject|iframe|style)\b|\b(?:src|href)\s*=|\bon\w+\s*=|url\((?!#)/i);
+    const claim=html.slice(html.indexOf('function gift(parent)'),html.indexOf('function webData(parent)'));
+    assert.ok(claim.includes("get('giftCard').content.cloneNode(true)"));
+    assert.doesNotMatch(claim,/\bfetch\(|\.src\s*=|\.href\s*=|\.download\b|window\.open/);
+    assert.ok(!html.includes('/prize.png'),'no HTTP image dependency');
+    assert.ok(html.includes('prefers-reduced-motion:reduce'));
+  }
+});
+
+test('participant data commands are documented in privacy, not promoted in the survey or bot welcome',async t=>{
+  const {command}=fixtures(t), mode={TRANSPORT:'webhook_reply'};
+  for(const name of ['/start','/help']){
+    const msg=await (await command(name,guest,{},undefined,mode)).json();
+    assert.doesNotMatch(msg.text,/\/(?:my_data|delete_my_data|export|new)\b|личном чате/i);
+    assert.match(msg.text,/\/privacy/);
+    assert.equal(msg.reply_markup.inline_keyboard[0][0].web_app.url,url+'/');
+  }
+  const doc=await (await command('/privacy',guest,{},undefined,mode)).json();
+  assert.match(doc.text,/\/my_data.*твоих|\/my_data.*своей анкеты/);
+  assert.match(doc.text,/\/delete_my_data/);
+  assert.doesNotMatch(doc.text,/\/(?:export|new)\b/);
+  for(const path of ['/','/web']){
+    const html=await (await worker.fetch(new Request(url+path),{})).text();
+    const completion=html.match(/if\(\['success','duplicate'\]\.includes\(submitState\)\)\{([\s\S]*?)\n  \}/)?.[1];
+    assert.match(completion,/gift\(a\);\s*return;/);
+    assert.doesNotMatch(completion,/webData|botLink|\/my_data|в чате/);
+    assert.match(html,/function privacy\(parent\)\{[\s\S]+if\(webMode\)webData\(det\)/);
+    assert.match(html,/Организатор увидит ответы, включая написанный текст/);
+  }
+});
+
+test('3.1 removes only the two approved steps while 3.0 remains readable and retryable',async t=>{
+  const {submit,auth,post,rows,command,env}=fixtures(t);
+  env.TRANSPORT='webhook_reply';
+  const empty={status:'not_asked',value:null,note:null};
+  function form(version,episodes,focus=null,age='21_24'){
+    const flow=new Survey(spec,version);
+    flow.start();flow.answer(episodes);
+    if(flow.id==='focus') {
+      // Preserve the established random picker; validate the route it actually chose.
+      flow.answer(focus);
+      if(focus==='tie') {
+        assert.match(flow.focus_method??flow.mode,/^assisted$/);
+        assert.ok(episodes.includes(flow.focus));
+      }
+    }
+    while(flow.id!=='done') {
+      const value=({payment:'self',paymentReason:'speed',age})[flow.id]??null;
+      flow.answer(value,flow.id==='paymentReason'?'Историческое уточнение':null);
+    }
+    return {submission_id:randomUUID(),adult_confirmed:true,consent_version:'2026-12-17-telegram',include_notes:version==='3.0'&&flow.value('paymentReason')!==null,response:flow.snapshot()};
+  }
+  const old=form('3.0',['music']);
+  assert.equal(old.response.answers.paymentReason.value,'speed');
+  assert.equal((await submit(old)).status,201);
+  assert.equal((await submit(old)).status,200);
+
+  const self=form('3.1',['music'],'tie');
+  assert.equal(self.response.version,'3.1');
+  assert.equal(self.response.answers.payment.value,'self');
+  assert.deepEqual(self.response.answers.paymentReason,empty);
+  assert.equal(self.response.answers.age.value,'21_24');
+  assert.equal((await submit(self,auth(guest+1))).status,201);
+  assert.equal((await submit(self,auth(guest+1))).status,200);
+  assert.equal((await submit({...self,consent_version:'2026-12-16-full'},auth(guest+20))).status,422);
+  const disallowed=structuredClone(self);disallowed.response.answers.paymentReason=old.response.answers.paymentReason;disallowed.include_notes=true;
+  assert.equal((await submit(disallowed,auth(guest+21))).status,422);
+  const both=form('3.1',['music','other'],'tie');
+  assert.equal(both.response.answers.focus.value,'tie');
+  assert.equal(both.response.focus_method,'assisted');
+  assert.equal((await submit(both,auth(guest+2))).status,201);
+
+  assert.equal(form('3.0',['none']).response.answers.age.value,'21_24');
+  assert.deepEqual(form('3.1',['none']).response.answers.age,empty);
+  assert.equal(form('3.1',['dk']).response.answers.age.value,'21_24');
+  assert.equal(form('3.1',null).response.answers.age.value,'21_24');
+  assert.equal(form('3.1',['dk'],null,null).response.answers.age.status,'skipped');
+  const short=form('3.1',['none']);
+  const invalid=structuredClone(short);invalid.response.answers.age=form('3.1',['dk']).response.answers.age;
+  assert.equal((await submit(invalid,auth(guest+22))).status,422);
+  const {headers:sessionHeaders}=await worker.fetch(new Request(url+'/api/web/session'),env);
+  const cookie=sessionHeaders.get('set-cookie').split(';')[0];
+  const options={origin:url,cookie};
+  assert.equal((await post('/api/web/submit',short,options)).status,201);
+  assert.equal((await post('/api/web/submit',short,options)).status,200);
+  const legacySession=await worker.fetch(new Request(url+'/api/web/session'),env);
+  const legacyOpts={origin:url,cookie:legacySession.headers.get('set-cookie').split(';')[0]};
+  assert.equal((await post('/api/web/submit',old,legacyOpts)).status,201);
+  assert.equal((await post('/api/web/submit',old,legacyOpts)).status,200);
+  assert.equal(rows().length,5);
+  const csvData=await (await command('/export',owner)).formData();
+  const csv=await csvData.get('document').text();
+  assert.match(csv,/"paymentReason_status";"paymentReason_value";"paymentReason_has_note";"paymentReason_note";"age_status"/);
+  assert.match(csv,/"3\.0".*Историческое уточнение/);
+  assert.match(csv,/"3\.1".*"not_asked";"";"0";"";"not_asked";"";"0";"";"web"/);
+  const newest=await (await command('/new',owner)).json();
+  assert.match(newest.text,/Последний ответ/);
+  const dm=await (await command('/new 5',owner)).json();
+  assert.match(dm.text,/Ответ №5/);
+});
+
+test('active form keeps original routes and random choice copy with only intro and review edits',async ()=>{
+  for(const path of ['/','/web']) {
+    const html=await (await worker.fetch(new Request(url+path),{})).text();
+    assert.match(html,/const FORM_VERSION='3\.0';/);
+    assert.match(html,/id==='age'\?'Завершить':'Дальше'/);
+    assert.doesNotMatch(html,/Опрос 3\.0|Если передумал, просто закрой опрос|Мои ответы ·/);
+    assert.match(html,/Проверить ответы/);
+    assert.match(html,/После отправки тебя ждёт маленький подарок/);
+    assert.match(html,/"tie": "Не могу выбрать"/);
+    assert.match(html,/Выберем один из отмеченных случаев наугад\./);
+    assert.match(html,/id==='focus'\?'Без подробностей':'Пропустить'/);
+    assert.match(html,/Math\.floor\(Math\.random\(\)\*this\.marks\.length\)/);
+  }
+});
+
+test('both live modes use the approved cover, compact progress and real submission',async ()=>{
+  for(const path of ['/','/web']) {
+    const html=await (await worker.fetch(new Request(url+path),{})).text();
+    assert.match(html,/landing cover-sheet/);
+    assert.match(html,/const progressRow=el\(root,'div','','survey-progress'\)/);
+    assert.match(html,/ПРОВЕРКА ОТВЕТОВ/);
+    assert.match(html,/send-page reward/);
+    assert.doesNotMatch(html,/Локальный прототип|Веб-прототип|Пройти ещё раз/);
+    assert.match(html,/Ответы сохранены\./);
+    assert.match(html,/Организатор увидит ответы, включая написанный текст/);
+    assert.match(html,/fetch\(webMode\?'\/api\/web\/submit':'\/api\/submit'/);
+    assert.equal(html.includes('telegram-web-app.js'),path==='/');
+  }
 });

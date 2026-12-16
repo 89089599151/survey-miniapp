@@ -55,7 +55,7 @@ const note='О своём варианте';
    await p.click('#submit');await waitText(p,'#submitMessage',/Ответы сохранены/);
    assert.equal(requests.length,1);const r=requests[0];
    assert.equal(r.method,'POST');assert.equal(r.auth,'Bearer '+AUTH);
-   assert.match(r.body.submission_id,/^[\da-f-]{36}$/);assert.equal(r.body.adult_confirmed,true);assert.equal(r.body.consent_version,'2026-12-16-full');
+   assert.match(r.body.submission_id,/^[\da-f-]{36}$/);assert.equal(r.body.adult_confirmed,true);assert.equal(r.body.consent_version,'2026-12-17-telegram');
    assert.deepEqual(r.body.response.answers.episodes.value,['none']);
    assert.equal(r.body.response.answers.age.status,'skipped');assert.equal(await p.locator('#submit').count(),0);assert.deepEqual(err,[]);await ctx.close();
   }
