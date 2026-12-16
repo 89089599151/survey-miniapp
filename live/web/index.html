@@ -3901,7 +3901,11 @@ function render(){
     el(detail,'small',x.note,'','notePrompt');note=el(detail,'textarea','','','note');note.rows=2;note.maxLength=160;note.value=stored?.note||'';note.autocomplete='off';note.spellcheck=false;note.setAttribute('aria-labelledby','notePrompt');note.setAttribute('autocorrect','off');
     const n=el(detail,'p','','','count');note.oninput=()=>n.textContent=note.value.length+' / 160';note.oninput();
   }
-  for(const [key,caption] of x.options){
+  // The display order must not change the engine's canonical answer order.
+  const displayed=id==='episodes'
+    ?[...x.options.filter(([key])=>key!=='other'),...x.options.filter(([key])=>key==='other')]
+    :x.options;
+  for(const [key,caption] of displayed){
     const l=el(group,'label'), inp=el(l,'input');inp.type=x.multi?'checkbox':'radio';inp.value=key;inp.name='choice';inp.autocomplete='off';inp.checked=chosen.has(key);
     el(l,'span',caption);
     inp.onchange=()=>change(inp); controls.push(inp);

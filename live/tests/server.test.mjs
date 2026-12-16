@@ -564,3 +564,16 @@ test('Telegram question footer override is never emitted to the browser survey',
     assert.match(style,/button:only-child/);
   }
 });
+
+test('own situation moves to the bottom of the first list without changing canonical answer order',async ()=>{
+  for(const path of ['/','/web']) {
+    const html=await (await worker.fetch(new Request(url+path),{})).text();
+    assert.match(html,/const displayed=id==='episodes'\s*\?\[\.\.\.x.options.filter\(\(\[key\]\)=>key!=='other'\),\.\.\.x.options.filter\(\(\[key\]\)=>key==='other'\)\]\s*:x.options/);
+    assert.match(html,/if\(id==='episodes'&&key==='other'\)noteBox\(group\)/);
+  }
+  const flow=new Survey(spec);flow.start();
+  assert.equal(flow.screen().options[0][0],'other');
+  flow.answer(['music','other'],'Один свой пример');
+  assert.deepEqual(flow.snapshot().answers.episodes,
+    {status:'answered',value:['other','music'],note:'Один свой пример'});
+});
