@@ -3102,7 +3102,7 @@ if(typeof module!=='undefined')module.exports=Survey;
 const root=document.querySelector('main'), data=JSON.parse(document.getElementById('survey-data').textContent);
 const flow=new Survey(data), quit=document.getElementById('quit');
 const BOT_URL='https://t.me/oprosnicheklive_bot';
-const CONSENT_VERSION='2026-12-16';
+const CONSENT_VERSION='2026-12-16-full';
 const telegram=window.Telegram?.WebApp;
 let authorized=false, setupState='loading', intake=null, setupRequest=null;
 function configuredPublicIdentity(c){
@@ -3161,7 +3161,7 @@ function showDone(){
     retry:'Не удалось подтвердить, что ответы записаны. Попробуй ещё раз: повтор не создаст вторую запись.',
     busy:'Сервис временно недоступен. Подожди немного и попробуй снова.'
   }[submitState];
-  const p=el(a,'p',privacyNotice&&submitState==='idle'?'Заметки могут содержать личные данные. Мы не записали ответы. Отправь их без заметок или вернись назад и исправь текст.':msg,'','submitMessage');
+  const p=el(a,'p',privacyNotice&&submitState==='idle'?'Заметки могут содержать личные данные. Мы не записали ответы. Исправь текст ниже или оставь поле пустым и отправь ещё раз.':msg,'','submitMessage');
   p.setAttribute('role','status');
   p.setAttribute('aria-live','polite');
   if(['success','duplicate'].includes(submitState)){
@@ -3174,6 +3174,7 @@ function showDone(){
   if(submitState==='pending')return;
   if(submitState==='idle'){
     const det=el(a,'details');el(det,'summary','Мои ответы · '+(flow.order.length-1));
+    det.open=privacyNotice || Object.values(flow.items).some(a=>!!a.note);
     const dl=el(det,'dl');
     for(const id of flow.order.slice(0,-1)){
       const answer=flow.items[id];
@@ -3182,16 +3183,19 @@ function showDone(){
       const vals=[answer.value].flat();
       const names=item.options.filter(([k])=>vals.includes(k)).map(([,label])=>label);
       el(dl,'dd',answer.status==='skipped'?'Пропущено':id==='focus'&&answer.value==='tie'?'Случайный выбор: '+flow.branch.label:names.join('; '));
-      if(answer.note)el(dl,'dd','Дополнение: '+answer.note,'draft-note');
+      if(answer.note){
+        const dd=el(dl,'dd','','draft-note');
+        const label=el(dd,'label','Твой текст');
+        const input=el(dd,'textarea','','','review-note-'+id);
+        label.htmlFor=input.id;
+        input.setAttribute('aria-label','Твой текст: '+item.q);
+        input.value=answer.note;input.rows=2;input.maxLength=160;input.autocomplete='off';
+        input.addEventListener('input',()=>{
+          answer.note=Array.from(input.value.trim()).slice(0,160).join('')||null;
+        });
+      }
     }
-    const notes=Object.values(flow.items).some(a=>!!a.note);
-    if(notes){
-      const label=el(a,'label','','consent-option'), cb=el(label,'input','','','includeNotes');
-      cb.type='checkbox';cb.checked=false;cb.autocomplete='off';
-      el(label,'span','Отправить также мои текстовые дополнения');
-      el(a,'p','Без галочки отправятся только выбранные варианты. Перед отправкой текста убери имена, контакты, адреса и другие личные данные.','muted');
-    }
-    el(a,'p','Владелец получает таблицу с выбранными вариантами, без текстовых дополнений. Ответы не публикуются.','muted');
+    el(a,'p','Организатор увидит твои ответы в таблице, включая написанный текст. Ответы не публикуются. Не указывай имена, контакты и другие личные данные.','muted','exportDisclosure');
   }
   btn(a,'submit',submitState==='idle'?'Отправить ответы':'Повторить отправку',send,'primary');
 }
@@ -3199,9 +3203,8 @@ async function send(){
   if(!authorized||flow.id!=='done'||!['idle','retry','busy'].includes(submitState))return;
   if(!signedSession()){submitState='stale';render();return}
   if(!requestBody){
-    const includeNotes=get('includeNotes')?.checked===true;
     const response=flow.snapshot();
-    if(!includeNotes)for(const answer of Object.values(response.answers)) answer.note=null;
+    const includeNotes=Object.values(response.answers).some(answer=>answer.note!==null);
     requestBody=JSON.stringify({
       consent_version:CONSENT_VERSION,adult_confirmed:true,include_notes:includeNotes,
       submission_id:crypto.randomUUID(),response
@@ -3249,10 +3252,10 @@ function privacy(parent){
     'До нажатия «Отправить ответы» ответы находятся только в открытом окне. Любой вопрос можно пропустить.',
     'Ответы связаны с защищённым кодом Telegram-аккаунта, поэтому они не анонимны. Код нужен, чтобы найти или удалить свой ответ и не записать его дважды.',
     'Ответы доступны владельцу опроса до 90 дней. Просроченные записи удаляются при следующем обращении к сервису. Технические копии Cloudflare могут оставаться доступными для восстановления до 30 дней после удаления из рабочей базы.',
-    'В стандартную выгрузку не входят имена, ники, открытые ID Telegram, точное время отправки и текстовые дополнения.',
+    'В выгрузку входят выбранные варианты и написанный тобой текст. Имена, ники, ID Telegram и время отправки из профиля и системы не выгружаются.',
     'В течение часа после удаления действует защита от повторной отправки старой анкеты. Для этого используется временная отметка с кодом, без ответов. Просроченная отметка удаляется при очистке базы.',
     'Посмотреть ответы: /my_data. Удалить из рабочей базы: /delete_my_data. Напиши команду в личном чате с ботом. Она не удаляет уже выгруженные копии.',
-    'Заметки не отправляются, если отдельно не разрешить это на последнем экране. Не пиши имена, контакты и другие личные данные.'
+    'На последнем экране можно исправить или удалить написанный текст до отправки. Не пиши имена, контакты и другие личные данные.'
   );
   for(const s of lines)el(det,'p',s,'muted');
 }

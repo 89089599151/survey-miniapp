@@ -5,7 +5,7 @@ const path=require('node:path');
 const CHROME=process.env.CHROMIUM || path.resolve(__dirname,'../../browser-runtime/chrome-linux64/chrome');
 const APP=path.resolve(__dirname,'../web/index.html');
 const DOMAIN='https://survey.test', AUTH='auth_date=1234567890&hash=fake_for_test';
-const note='Не отправлять без согласия';
+const note='О своём варианте';
 (async()=>{
  const browser=await chromium.launch({executablePath:CHROME,headless:true});
  const sdk=(auth)=>"window.Telegram={WebApp:{initData:"+JSON.stringify(auth)+",ready(){},expand(){},setHeaderColor(){},setBackgroundColor(){},enableClosingConfirmation(){window.closing=true},disableClosingConfirmation(){window.closing=false}}}";
@@ -55,7 +55,7 @@ const note='Не отправлять без согласия';
    await p.click('#submit');await waitText(p,'#submitMessage',/Ответы сохранены/);
    assert.equal(requests.length,1);const r=requests[0];
    assert.equal(r.method,'POST');assert.equal(r.auth,'Bearer '+AUTH);
-   assert.match(r.body.submission_id,/^[\da-f-]{36}$/);assert.equal(r.body.adult_confirmed,true);assert.equal(r.body.consent_version,'2026-12-16');
+   assert.match(r.body.submission_id,/^[\da-f-]{36}$/);assert.equal(r.body.adult_confirmed,true);assert.equal(r.body.consent_version,'2026-12-16-full');
    assert.deepEqual(r.body.response.answers.episodes.value,['none']);
    assert.equal(r.body.response.answers.age.status,'skipped');assert.equal(await p.locator('#submit').count(),0);assert.deepEqual(err,[]);await ctx.close();
   }
@@ -64,7 +64,7 @@ const note='Не отправлять без согласия';
    await withNote(p);assert.equal(requests.length,0);
    plans.push({abort:true},{status:200,result:{ok:true}});
    await p.click('#submit');await waitText(p,'#submitMessage',/Не удалось подтвердить/);
-   assert.equal(requests[0].body.response.answers.episodes.note,null);
+   assert.equal(requests[0].body.response.answers.episodes.note,note);
    assert.equal(await p.locator('#back').count(),0);
    await p.click('#submit');await waitText(p,'#submitMessage',/Ответы сохранены/);
    assert.deepEqual(requests[0],requests[1]);assert.deepEqual(err,[]);await ctx.close();
@@ -82,8 +82,8 @@ const note='Не отправлять без согласия';
   {
    const {p,ctx,requests,plans,err}=await setup();
    await withNote(p);
-   assert.equal(await p.locator('#includeNotes').isChecked(),false);
-   await p.check('#includeNotes');
+   assert.equal(await p.locator('#includeNotes').count(),0);
+   await waitText(p,'#exportDisclosure',/включая написанный текст/);
    plans.push({status:409,result:{ok:false,error:'already_submitted'}});
    await p.click('#submit');await waitText(p,'#submitMessage',/уже есть сохранённый ответ/);
    assert.equal(requests[0].body.include_notes,true);
@@ -114,18 +114,17 @@ const note='Не отправлять без согласия';
   {
    const {p,ctx,requests,plans,err}=await setup();
    await withNote(p);
-   await p.check('#includeNotes');
    plans.push({status:422,result:{ok:false,error:'notes_privacy'}},{status:201,result:{ok:true}});
    await p.click('#submit');await waitText(p,'#submitMessage',/Заметки могут содержать личные данные/);
-   assert.equal(await p.locator('#includeNotes').isChecked(),false);
+   await p.locator('#review-note-episodes').fill('Новый текст');
    assert.equal(await p.locator('#back').count(),1);
    await p.click('#submit');await waitText(p,'#submitMessage',/Ответы сохранены/);
    assert.equal(requests[0].body.include_notes,true);
-   assert.equal(requests[1].body.include_notes,false);
+   assert.equal(requests[1].body.include_notes,true);
    assert.notEqual(requests[0].body.submission_id,requests[1].body.submission_id);
-   assert.equal(requests[1].body.response.answers.episodes.note,null);
+   assert.equal(requests[1].body.response.answers.episodes.note,'Новый текст');
    assert.deepEqual(err,[]);await ctx.close();
   }
-  console.log('Frontend: authenticated rendering, 18+ consent, no pre-submit POST, send, retry, duplicate prevention, stale and already-submitted Telegram states, note opt-in, discard, and intake gating tests passed');
+  console.log('Frontend: authenticated rendering, 18+ consent, no pre-submit POST, send, retry, duplicate prevention, stale and already-submitted Telegram states, disclosed note send and edit, discard, and intake gating tests passed');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

@@ -1,5 +1,6 @@
 // Survey, SPEC and PAGE come from the verified same-origin build (see build.mjs).
-const CONSENT_VERSION = '2026-12-16';
+const LEGACY_CONSENT_VERSION = '2026-12-16';
+const CONSENT_VERSION = '2026-12-16-full';
 const SESSION = 3600;
 const LIFE = 90 * 86400;
 const PER_PAGE = 250;
@@ -135,7 +136,7 @@ function personalText(note) {
 function canonicalSubmission(body) {
   const fields=['submission_id','adult_confirmed','consent_version','response'];
   if(record(body)&&Object.hasOwn(body,'include_notes')) fields.push('include_notes');
-  if(!shape(body,fields) || body.adult_confirmed!==true || body.consent_version!==CONSENT_VERSION ||
+  if(!shape(body,fields) || body.adult_confirmed!==true || ![LEGACY_CONSENT_VERSION,CONSENT_VERSION].includes(body.consent_version) ||
      typeof body.submission_id!=='string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(body.submission_id)) return null;
   const {response:r,include_notes:notes=false}=body;
   if(typeof notes!=='boolean' || !shape(r,['version','focus_id','focus_method','action_family','answers']) ||
@@ -179,7 +180,7 @@ function canonicalSubmission(body) {
     requireThat(!personalText(answer.note),422,'notes_privacy');
     answer.note=answer.note.normalize('NFC');
   }
-  return JSON.stringify({consent_version:CONSENT_VERSION,adult_confirmed:true,include_notes:notes,response:rebuilt});
+  return JSON.stringify({consent_version:body.consent_version,adult_confirmed:true,include_notes:notes,response:rebuilt});
 }
 
 const stmt = (db,sql,...params) => db.prepare(sql).bind(...params);
@@ -239,21 +240,22 @@ async function submit(req,env,origin,now) {
 }
 
 function csvCell(value) {
-  // A positive allowlist below excludes every raw free-text note. Escape all fields
-  // even if a future version of the questionnaire adds spreadsheet-like option codes.
-  let s=String(value??'').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu,' ');
+  // Quote every cell, keep paragraphs inside quoted cells, and neutralize formulas.
+  let s=String(value??'').replace(/\r\n?/g,'\n').replace(/(?!\n)[\p{Cc}\p{Cf}\u2028\u2029]/gu,' ');
   if(/^\s*[=+\-@＝＋－＠]/u.test(s)) s="'"+s;
   return '"'+s.replaceAll('"','""')+'"';
 }
 function exportCsv(records) {
   const line=cells=>cells.map(csvCell).join(';');
   const columns=['version','focus_id','focus_method','action_family',
-    ...rules.flatMap(id=>[id+'_status',id+'_value',id+'_has_note'])];
+    ...rules.flatMap(id=>[id+'_status',id+'_value',id+'_has_note',id+'_note'])];
   const rows=records.map(({payload})=>{
-    const {response:r}=JSON.parse(payload);
+    const {response:r,consent_version,include_notes}=JSON.parse(payload);
+    // Never broaden the disclosure for responses submitted on the old form.
+    const canExportText=consent_version===CONSENT_VERSION && include_notes===true;
     return line([r.version,r.focus_id,r.focus_method,r.action_family,...rules.flatMap(id=>{
       const a=r.answers[id];
-      return [a.status,Array.isArray(a.value)?a.value.join('|'):a.value,a.note!==null?1:0];
+      return [a.status,Array.isArray(a.value)?a.value.join('|'):a.value,a.note!==null?1:0,canExportText?a.note:null];
     })]);
   });
   return '\uFEFF'+[line(columns),...rows].join('\r\n')+'\r\n';
@@ -327,7 +329,7 @@ async function webhook(req,env,origin,now) {
     const more=pageData.results.length>rows.length;
     if(!rows.length) return sendText(env,id,page===1?'Сохранённых ответов пока нет.':'На этой странице ответов нет.');
     return sendFile(env,id,'survey-3-page-'+page+'.csv','text/csv;charset=utf-8',exportCsv(rows),
-      'Ответов: '+rows.length+'. Без идентификаторов и текста дополнений.'+
+      'Ответов: '+rows.length+'. Текст включён только для анкет с новой формой отправки.'+
       (more?'\nСледующая страница: /export '+(page+1):''));
   } else if(command==='delete_my_data') {
     const subject=await subjectFor(env,id);
@@ -358,7 +360,7 @@ async function webhook(req,env,origin,now) {
       'Это поможет выбрать идею полезного сервиса. Участие добровольное, с 18 лет.':
       'Сейчас опрос закрыт для новых ответов.';
     return sendText(env,id,intro+operator+
-      '\n\nОтветы доступны организатору для выгрузки 90 дней. Текст дополнений не входит в CSV.'+
+      '\n\nОтветы доступны организатору для выгрузки 90 дней. То, что ты напишешь и отправишь, будет видно организатору в выгрузке.'+
       '\n/my_data — получить свои ответы\n/delete_my_data — удалить их из рабочей базы',open?origin+'/':null);
   }
 }

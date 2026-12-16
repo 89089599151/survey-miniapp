@@ -269,3 +269,22 @@ test('Bot API direct rejection does not count as a successful webhook delivery',
   globalThis.fetch.mock.mockImplementation(async ()=>Response.json({ok:false}));
   assert.equal((await command('/start')).status,502);
 });
+
+test('owner export includes every newly disclosed text answer but never legacy notes', async t=>{
+  const {submit,auth,command,calls}=fixtures(t);
+  const old=sample(['other'],'Старая закрытая заметка');
+  assert.equal((await submit(old)).status,201);
+  const fresh=sample(['other'],'=1+2;"Новый текст"\nВторая строка');
+  fresh.consent_version='2026-12-16-full';
+  assert.equal((await submit(fresh,auth(guest+1))).status,201);
+  const plain=sample();
+  plain.consent_version='2026-12-16-full';
+  assert.equal((await submit(plain,auth(guest+2))).status,201);
+  await command('/export',guest);
+  assert.equal(calls.length,0);
+  await command('/export',owner);
+  const csv=calls.pop().data;
+  for(const item of spec.rules) assert.ok(csv.includes('"'+item.id+'_note"'));
+  assert.ok(csv.includes(`"'=1+2;""Новый текст""\nВторая строка"`));
+  assert.ok(!csv.includes('Старая закрытая заметка'));
+});
