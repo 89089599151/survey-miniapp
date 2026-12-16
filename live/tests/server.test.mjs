@@ -169,7 +169,7 @@ test('database and Telegram faults never reflect sensitive error content',async 
   const id=guest;
   const webhook=await post('/telegram',{update_id:1,message:{message_id:1,date:now(),from:{id,is_bot:false},chat:{id,type:'private'},text:'/start'}},
     {'X-Telegram-Bot-Api-Secret-Token':env.WEBHOOK_SECRET});
-  assert.equal(webhook.status,503);assert.ok(!(await webhook.text()).includes(env.BOT_TOKEN));
+  assert.equal(webhook.status,502);assert.ok(!(await webhook.text()).includes(env.BOT_TOKEN));
 });
 
 test('single-page GET/HEAD, private health, deny unconfigured/closed/pilot/nonowner', async t=>{
@@ -220,4 +220,52 @@ test('late deletion erases a stale-session write made in transit; old delete ret
   assert.equal((await submit(sample(),auth(guest,now()))).status,201);
   await command('/delete_my_data',guest,{date:issued});
   assert.equal(rows().length,1);
+});
+test('webhook_reply passes one action to Telegram without outbound fetch', async t=>{
+  const {command,submit,auth,rows,env,calls}=fixtures(t);
+  const local={TRANSPORT:'webhook_reply'};
+  const noMethod=async a=> assert.deepEqual(await a.json(),{ok:true});
+  assert.equal((await command('/start',guest,{},'incorrect',local)).status,401);
+  await noMethod(await command('/start',guest,{chat:{id:guest,type:'group'}},undefined,local));
+  await noMethod(await command('/export',guest,{},undefined,local));
+  const welcome = await command('/start',guest,{},undefined,local);
+  assert.equal(welcome.status,200);
+  assert.equal(welcome.headers.get('cache-control'),'no-store');
+  const msg=await welcome.json();
+  assert.equal(msg.method,'sendMessage');assert.equal(msg.chat_id,guest);
+  assert.equal(msg.reply_markup.inline_keyboard[0][0].web_app.url,url+'/');
+  const uploadCommand=async (name,id)=>{
+    const r=await command(name,id,{},undefined,local);
+    assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+    assert.match(r.headers.get('content-type'),/^multipart\/form-data; boundary=/);
+    const form=await r.formData();
+    assert.equal(form.get('method'),'sendDocument');assert.equal(form.get('chat_id'),String(id));
+    return form.get('document');
+  };
+  const b=sample(['other'],'Моя ситуация');
+  assert.equal((await submit(b)).status,201);
+  const csv=await uploadCommand('/export',owner);
+  assert.match(csv.name,/\.csv$/);assert.match(await csv.text(),/version/);
+  assert.ok(!(await csv.text()).includes('Моя ситуация'));
+  const json=await uploadCommand('/my_data',guest);
+  assert.deepEqual(JSON.parse(await json.text()).response,b.response);
+  const del=await command('/delete_my_data',guest,{},undefined,local);
+  assert.equal((await del.json()).method,'sendMessage');
+  assert.equal(rows().length,0);
+  assert.equal((await submit(b,auth(guest,now()-2))).status,401);
+  const after=await command('/my_data',guest,{},undefined,local);
+  assert.match((await after.json()).text,/нет твоих ответов/);
+  const typo=await command('/start',guest,{},undefined,{TRANSPORT:'typo'});
+  assert.equal(typo.status,503);
+  assert.equal(calls.length,0);
+});
+test('Bot API direct rejection does not count as a successful webhook delivery', async t=>{
+  const {command}=fixtures(t);
+  for(const status of [400,403,429,500]){
+    globalThis.fetch.mock.mockImplementation(async ()=>Response.json({ok:false},{status}));
+    const r=await command('/start');
+    assert.equal(r.status,502);assert.deepEqual(await r.json(),{ok:false,error:'telegram_delivery_unavailable'});
+  }
+  globalThis.fetch.mock.mockImplementation(async ()=>Response.json({ok:false}));
+  assert.equal((await command('/start')).status,502);
 });

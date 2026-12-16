@@ -245,14 +245,28 @@ function exportCsv(records) {
 
 async function telegram(env,method,body) {
   const multipart=body instanceof FormData;
-  const response=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/'+method,{
-    method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
-    headers:multipart?{}:{'Content-Type':'application/json'},
-    body:multipart?body:JSON.stringify(body)
-  });
-  // A blocked bot, missing chat or permanent bad request cannot be fixed by retry.
-  if([400,403].includes(response.status)) return;
-  if(!response.ok || (await response.json()).ok!==true) throw new Error('delivery');
+  // Telegram can execute a Bot API method from the authenticated webhook response.
+  // This requests delivery; the response cannot tell us whether Telegram succeeded.
+  if(env.TRANSPORT==='webhook_reply') {
+    if(!multipart) return Response.json({method,...body},{headers});
+    // Encode the method and attachment in Telegram's documented response format.
+    const action=new FormData();
+    action.set('method',method);
+    for(const [key,value] of body) action.append(key,value);
+    return new Response(action,{headers});
+  }
+  try {
+    const response=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/'+method,{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+      headers:multipart?{}:{'Content-Type':'application/json'},
+      body:multipart?body:JSON.stringify(body)
+    });
+    if(!response.ok || (await response.json()).ok!==true) throw new Error('delivery');
+    return reply();
+  } catch {
+    // Don't retain the URL (which embeds the token) or Telegram's error message.
+    throw new Refusal(502,'telegram_delivery_unavailable');
+  }
 }
 function sendText(env,id,text,button) {
   const body={chat_id:id,text};
@@ -285,6 +299,7 @@ async function webhook(req,env,origin,now) {
   const action=privateCommand(await readJson(req,65536),now);
   // Acknowledge unrelated updates silently: no bot calls, database reads or echoes.
   if(!action) return reply();
+  requireThat([undefined,'direct','webhook_reply'].includes(env.TRANSPORT),503,'unavailable');
   const {command,id,date,page}=action;
   const db=env.DB;
   if(command==='export') {
@@ -294,8 +309,8 @@ async function webhook(req,env,origin,now) {
       now-LIFE,PER_PAGE+1,(page-1)*PER_PAGE));
     const rows=pageData.results.slice(0,PER_PAGE);
     const more=pageData.results.length>rows.length;
-    if(!rows.length) await sendText(env,id,page===1?'Сохранённых ответов пока нет.':'На этой странице ответов нет.');
-    else await sendFile(env,id,'survey-3-page-'+page+'.csv','text/csv;charset=utf-8',exportCsv(rows),
+    if(!rows.length) return sendText(env,id,page===1?'Сохранённых ответов пока нет.':'На этой странице ответов нет.');
+    return sendFile(env,id,'survey-3-page-'+page+'.csv','text/csv;charset=utf-8',exportCsv(rows),
       'Ответов: '+rows.length+'. Без идентификаторов и текста дополнений.'+
       (more?'\nСледующая страница: /export '+(page+1):''));
   } else if(command==='delete_my_data') {
@@ -307,14 +322,14 @@ async function webhook(req,env,origin,now) {
         '(SELECT 1 FROM revocations WHERE subject=? AND revoked_at>=?)',subject,subject,date),
       stmt(db,'INSERT INTO revocations (subject,revoked_at) VALUES (?,?) '+
         'ON CONFLICT(subject) DO UPDATE SET revoked_at=MAX(revoked_at,excluded.revoked_at)',subject,date));
-    await sendText(env,id,'Удаление анкеты из рабочей базы обработано. '+
+    return sendText(env,id,'Удаление анкеты из рабочей базы обработано. '+
       'Уже скачанные выгрузки и резервные копии не меняются. Чтобы ответить заново, открой опрос ещё раз.');
   } else if(command==='my_data') {
     const subject=await subjectFor(env,id);
     const [found]=await transaction(db,now,stmt(db,
       'SELECT payload FROM responses WHERE subject=? AND created_at>?',subject,now-LIFE));
-    if(!found.results.length) await sendText(env,id,'В рабочей базе нет твоих ответов.');
-    else await sendFile(env,id,'my-survey.json','application/json',
+    if(!found.results.length) return sendText(env,id,'В рабочей базе нет твоих ответов.');
+    return sendFile(env,id,'my-survey.json','application/json',
       JSON.stringify(JSON.parse(found.results[0].payload),null,2),
       'Твои ответы в формате JSON. Файл останется в этом чате и после удаления записи из базы.');
   } else {
@@ -326,11 +341,10 @@ async function webhook(req,env,origin,now) {
     const intro=open?'Что в последнее время давалось труднее, чем хотелось? Расскажи об одном случае. '+
       'Это поможет выбрать идею полезного сервиса. Участие добровольное, с 18 лет.':
       'Сейчас опрос закрыт для новых ответов.';
-    await sendText(env,id,intro+operator+
+    return sendText(env,id,intro+operator+
       '\n\nОтветы доступны организатору для выгрузки 90 дней. Текст дополнений не входит в CSV.'+
       '\n/my_data — получить свои ответы\n/delete_my_data — удалить их из рабочей базы',open?origin+'/':null);
   }
-  return reply();
 }
 
 async function route(req,env) {
